@@ -1,0 +1,178 @@
+package cn.palette.studio;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Worker owns the GL context. The UI never queues a backlog of renders during gestures. */
+final class PhotoSession {
+    interface Listener {
+        void loaded(Uri uri, Bitmap original, int[] auto);
+        void preview(Bitmap result);
+        void thumbnails(Bitmap[] result);
+        void saved(Uri location, int width, int height, boolean png);
+        void error(String message, boolean blocking);
+    }
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Context context;
+    private final PhotoEngine engine = new PhotoEngine();
+    private final Listener listener;
+    private Bitmap original, quick;
+    private Uri source;
+    private boolean rendering, closed;
+    private Request pending;
+    private int generation, thumbVersion;
+
+    private static final class Request {
+        final int[] values;
+        final int filter, mix;
+        final Bitmap bitmap;
+        Request(EditState s, Bitmap bitmap) {
+            values = s.effective();
+            filter = s.filter;
+            mix = s.filterStrength;
+            this.bitmap = bitmap;
+        }
+    }
+
+    PhotoSession(Context context, Listener listener) {
+        this.context = context.getApplicationContext();
+        this.listener = listener;
+    }
+
+    private static Bitmap scale(Bitmap src, int edge) {
+        int w = src.getWidth(), h = src.getHeight();
+        float factor = (float) edge / Math.max(w,h);
+        if (factor >= 1) return src;
+        return Bitmap.createScaledBitmap(src, Math.max(1,Math.round(w*factor)),
+                Math.max(1,Math.round(h*factor)),true);
+    }
+
+    void load(Uri uri) {
+        int ticket = ++generation;
+        thumbVersion++;
+        pending = null;
+        worker.execute(() -> {
+            try {
+                Bitmap photo = PhotoIO.load(context, uri, 1600, 2_200_000);
+                Bitmap fast = scale(photo,768);
+                int[] auto = PhotoEngine.autoValues(photo);
+                ui.post(() -> {
+                    if (closed || generation != ticket) return;
+                    original = photo;
+                    source = uri;
+                    quick = fast;
+                    listener.loaded(uri,photo,auto);
+                });
+            } catch (IOException | RuntimeException | OutOfMemoryError exception) {
+                fail("无法打开照片，请换一张图片重试",exception,true);
+            }
+        });
+    }
+
+    void preview(EditState state, boolean interactive) {
+        if (original == null || closed) return;
+        pending = new Request(state,interactive ? quick : original);
+        if (!rendering) runNext();
+    }
+
+    private void runNext() {
+        if (closed || pending == null) return;
+        Request job = pending;
+        int ticket = generation;
+        pending = null;
+        rendering = true;
+        worker.execute(() -> {
+            Bitmap output = null;
+            try {
+                output = engine.render(job.bitmap, job.values, job.filter, job.mix);
+            } catch (RuntimeException | OutOfMemoryError ex) {
+                fail("无法生成预览，请重试或换一张照片", ex, false);
+            }
+            Bitmap result = output;
+            ui.post(() -> {
+                rendering = false;
+                if (closed) return;
+                if (result != null && ticket == generation) listener.preview(result);
+                runNext();
+            });
+        });
+    }
+
+    void thumbnails(EditState state) {
+        if (original == null || closed) return;
+        int ticket = ++thumbVersion;
+        EditState snap = new EditState(state);
+        Bitmap photo = original;
+        worker.execute(() -> {
+            try {
+                Bitmap small = scale(photo,192);
+                int[] values = snap.effective();
+                Bitmap[] results = new Bitmap[EditState.FILTERS.length];
+                for (int i=0; i<results.length; i++) {
+                    Bitmap filtered = engine.render(small,values,i,100);
+                    results[i] = PhotoCanvas.exportCrop(filtered,snap);
+                    if (results[i] != filtered) filtered.recycle();
+                }
+                ui.post(() -> {
+                    if (!closed && thumbVersion == ticket) listener.thumbnails(results);
+                });
+            } catch (RuntimeException | OutOfMemoryError ex) {
+                Log.w("Palette","Unable to generate thumbnails",ex);
+            }
+        });
+    }
+
+    void save(EditState state) {
+        EditState snap = new EditState(state);
+        Uri photo = source;
+        worker.execute(() -> {
+            Bitmap sourceBitmap = null, result = null, output = null;
+            try {
+                long memory = Runtime.getRuntime().maxMemory();
+                long pixels = Math.min(24_000_000L, Math.max(4_000_000L, memory / 18));
+                sourceBitmap = PhotoIO.load(context,photo,8192,pixels);
+                boolean png = sourceBitmap.hasAlpha();
+                int[] values = snap.effective();
+                if ((snap.filter==0 || snap.filterStrength==0) && Arrays.equals(values,new int[15]))
+                    result = sourceBitmap;
+                else {
+                    result = engine.render(sourceBitmap, values, snap.filter, snap.filterStrength);
+                    sourceBitmap.recycle();
+                }
+                output = PhotoCanvas.exportCrop(result,snap);
+                if (output != result) result.recycle();
+                Uri location = PhotoIO.save(context,output,png);
+                int width=output.getWidth(),height=output.getHeight();
+                ui.post(() -> { if (!closed) listener.saved(location,width,height,png); });
+            } catch (IOException | RuntimeException | OutOfMemoryError ex) {
+                fail("保存失败，请检查可用空间和照片访问权限",ex,true);
+            } finally {
+                if (sourceBitmap != null && !sourceBitmap.isRecycled()) sourceBitmap.recycle();
+                if (result != null && !result.isRecycled()) result.recycle();
+                if (output != null && !output.isRecycled()) output.recycle();
+            }
+        });
+    }
+
+    private void fail(String message, Throwable err, boolean blocking) {
+        Log.e("Palette",message,err);
+        ui.post(() -> { if (!closed) listener.error(message,blocking); });
+    }
+
+    void close() {
+        closed=true;
+        pending=null;
+        worker.execute(engine::close);
+        worker.shutdown();
+    }
+}

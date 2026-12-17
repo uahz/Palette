@@ -1,0 +1,50 @@
+PASS 1  identity, separate copy, exact pixels=12467
+PASS 2  15 independent controls, peak changes=[38, 47, 36, 36, 52, 75, 39, 95, 41, 43, 28, 37, 23, 23, 151]
+PASS 3  monotone grayscale ramps=27 x 256
+PASS 4  warm/cool R-B, magenta/green (R+B)/2-G=[78, -78, 48, -49]
+PASS 5  9 neutral at 0%, 9 distinct at 100%, 3 monochrome
+PASS 6  single-pass vs tiled max=5 mean=0.1297, orientation delta=2
+PASS 7  alpha 0..255 and 1122x1402 arbitrary edges preserved, premultiplied RGB max=1
+PASS 8  auto mean dark=46->60 bright=208->175
+Engine checks 8/8
+PASS 9 size budget / 20000 dimension budgets, 4 real PNG decodes
+PASS 10 extreme ratios / 6 aspect ratios, including 8191:1 and 1:8191, 12 real PNG decodes
+PASS 11 EXIF including reflection / 8 EXIF orientations x 2 decoder paths on API 34
+PASS 12 free crop / 10 cases including 1 px strips, four corners, subpixel and out-of-bounds selections
+PASS 13 aspect switches / 112 locked/free switches, 7 aspect ratios, 4 source shapes, 4 rotations
+PASS 14 rotate then mirror / 9648 export pixels and preview coordinates across all 8 orientations
+PASS 15 round trips / 1000 cycles / 10000 transforms plus half-pixel 1:1 crop round trip
+PASS 16 source preservation / 8 independent edited copies plus no-op export
+PASS 17 APK v2 and v3 signatures
+PASS 18 ZIP alignment
+PASS 19 cn.palette.studio / 调色盘 / adaptive icon
+PASS 20 minSdk 26 / targetSdk 36
+PASS 21 Storage through API 28 only, no Internet permission
+PASS 22 Exported EditorActivity with launcher and image share filters
+PASS 23 No debug/test flags, debug signer or stray key/build files
+PASS 24 Decoded sample JPEG 1122x1402
+APK SHA-256 33A543004D3120FDE8C73DC650E3ADEB7B5BD5CDD55EDCB81CFD4000E41FFBE2
+APK SHA-256 33A543004D3120FDE8C73DC650E3ADEB7B5BD5CDD55EDCB81CFD4000E41FFBE2
+RGB MAE 25-sample vs JPEG = 3.414
+PASS 25 Cold start and sample
+RGB MAE 25-sample -> 26-pad = 37.822
+RGB MAE 26-pad -> 26-strength = 20.552
+PASS 26 Tone and color pad, style strength
+RGB MAE 26-strength -> 27-exposure = 10.382
+PASS 27 Manual exposure
+RGB MAE 25-sample -> 28-held = 0
+RGB MAE 27-exposure -> 28-released = 0
+PASS 28 Press to view original, release to restore edits
+RGB MAE 27-exposure -> 29-thumbnails = 0
+RGB MAE 29-thumbnails -> 29-filter = 19.479
+PASS 29 Filter preview
+RGB MAE 30-free -> 30-square = 0.814
+PASS 30 Square 1122x1122 JPEG, MediaStore ID 1000000030, Palette_20261217_213630_581.jpg
+RGB MAE 30-free -> 31-undo = 0
+RGB MAE 30-square -> 31-redo = 0
+RGB MAE 25-sample -> 31-reset = 0
+PASS 31 Undo, redo and reset
+RGB MAE 32-reloaded vs JPEG = 3.108
+PASS 32 System picker reload, preview matches exported JPEG. Evidence: .\.local-test\ui
+1122x1402, transparent 1298631, partial 12954, opaque 261459, RGB changed 261459, alpha mismatches 0, max alpha error 0
+1402x1122, transparent 1298631, partial 12954, opaque 261459, RGB changed 261459, alpha mismatches 0, max alpha error 0
