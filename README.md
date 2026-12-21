@@ -2,7 +2,7 @@
 
 在安卓手机上给照片调色。拖动二维面板调整明暗和色彩，再用 15 项手动工具精修。无需登录，照片在本机处理，保存时另存副本。
 
-**[下载 Android 安装包 · v1.0.1](https://github.com/uahz/Palette/releases/download/v1.0.1/Palette-1.0.1.apk)**　[版本说明和校验文件](https://github.com/uahz/Palette/releases/tag/v1.0.1)　[测试记录](QA.md)
+**[下载 Android 安装包 · v1.0.1](https://github.com/uahz/Palette/releases/download/v1.0.1/Palette-1.0.1.apk)**　[版本说明和校验文件](https://github.com/uahz/Palette/releases/tag/v1.0.1)　[测试记录](QA.md)　[版本更新计划表](ROADMAP.md)
 
 <p align="center">
   <img src="docs/screenshots/styles.webp" width="24%" alt="风格与二维调色面板">
@@ -56,3 +56,4 @@
 - `PhotoSession.java` 调度单线程渲染并合并预览请求。`PhotoEngine.java` 使用 EGL 离屏渲染和有重叠的分块处理。`PhotoIO.java` 解码、处理方向并写入相册。
 - `qa/engine`、`qa/geometry`、`qa/release` 和 `qa/ui` 分别包含色彩、几何、发布包与真实界面的检查。界面检查需要专用测试模拟器，运行前请看对应目录的说明。
 - [测试记录](QA.md)列出了各项检查和平台限制。
+- `ROADMAP.md` 是版本更新计划表，列出已发布版本与后续全部开发计划，每次发版后同步更新。
