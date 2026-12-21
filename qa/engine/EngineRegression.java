@@ -13,7 +13,8 @@ import java.util.concurrent.Future;
 
 /** Standalone Android runtime checks. Each case owns its GL context and all its synthetic images. */
 public final class EngineRegression {
-    private static final int[] NEUTRAL = new int[15];
+    private static final int[] NEUTRAL = new int[17];
+    private static final int[] NEUTRAL_HSL = new int[24];
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) args = new String[]{"1","2","3","4","5","6","7","8"};
@@ -64,7 +65,12 @@ public final class EngineRegression {
     }
 
     private static int[] render(PhotoEngine e, Bitmap image, int[] values, int filter, int strength) {
-        Bitmap out = e.render(image, values, filter, strength);
+        return render(e, image, values, filter, strength, NEUTRAL_HSL);
+    }
+
+    private static int[] render(PhotoEngine e, Bitmap image, int[] values, int filter, int strength,
+                                int[] hsl) {
+        Bitmap out = e.render(image, values, filter, strength, hsl);
         check(out != image && out.getConfig() == Bitmap.Config.ARGB_8888
                 && out.getWidth() == image.getWidth() && out.getHeight() == image.getHeight(),
                 "Expected independent ARGB_8888 output at source dimensions");
@@ -74,7 +80,7 @@ public final class EngineRegression {
     }
 
     private static int[] setting(int id, int value) {
-        int[] a = new int[15];
+        int[] a = new int[17];
         a[id] = value;
         return a;
     }
@@ -116,8 +122,8 @@ public final class EngineRegression {
 
     private static String adjustments(PhotoEngine e) {
         Bitmap image = pattern(137, 91);
-        int[] before = pixels(image), peaks = new int[15];
-        for (int i=0; i<15; i++) {
+        int[] before = pixels(image), peaks = new int[17];
+        for (int i=0; i<17; i++) {
             int[] after = render(e, image, setting(i,80), 0, 0);
             int changed = 0;
             for (int p=0; p<before.length; p++) {
@@ -128,7 +134,7 @@ public final class EngineRegression {
             check(changed > before.length/100, "Adjustment " + i + " changed only " + changed + " pixels");
         }
         check(Arrays.equals(before,pixels(image)), "Source mutated");
-        return "15 independent controls, peak changes=" + Arrays.toString(peaks);
+        return "17 independent controls, peak changes=" + Arrays.toString(peaks);
     }
 
     private static String monotonic(PhotoEngine e) {
@@ -163,7 +169,24 @@ public final class EngineRegression {
             shifts[i] = i<2 ? r-b : (r+b)/2-g;
             check(sign*shifts[i] > 20, "Incorrect temperature or tint, case " + i);
         }
-        return "warm/cool R-B, magenta/green (R+B)/2-G=" + Arrays.toString(shifts);
+        // HSL: a red patch responds to the red band only; hue, saturation and luminance move
+        // in the expected direction and neutral grey stays neutral.
+        Bitmap red = Bitmap.createBitmap(new int[]{0xffe03030}, 1, 1, Bitmap.Config.ARGB_8888);
+        int base = pixels(red)[0];
+        int[] redHue = new int[24]; redHue[0] = 100;
+        int[] blueHue = new int[24]; blueHue[15] = 100;
+        check(delta(base, render(e,red,NEUTRAL,0,0,redHue)[0]) > 20, "Red band hue shift too small");
+        check(delta(base, render(e,red,NEUTRAL,0,0,blueHue)[0]) <= 2, "Blue band changed red");
+        int[] redSat = new int[24]; redSat[1] = -100;
+        int dull = render(e,red,NEUTRAL,0,0,redSat)[0];
+        check(((dull>>16)&255)-((dull>>8)&255) < ((base>>16)&255)-((base>>8)&255) - 10,
+                "Red band desaturation failed");
+        int[] redLum = new int[24]; redLum[2] = 100;
+        int bright = render(e,red,NEUTRAL,0,0,redLum)[0];
+        check(((bright>>16)&255) > ((base>>16)&255) + 10, "Red band luminance failed");
+        check(delta(render(e,gray,NEUTRAL,0,0,redHue)[0], pixels(gray)[0]) <= 1,
+                "HSL tinted neutral grey");
+        return "warm/cool R-B, magenta/green (R+B)/2-G=" + Arrays.toString(shifts) + ", HSL bands ok";
     }
 
     private static String filters(PhotoEngine e) {
@@ -186,14 +209,15 @@ public final class EngineRegression {
         int w=743, h=509;
         Bitmap image = pattern(w,h);
         int[] original = pixels(image);
-        int[] values = {4,13,-21,12,9,3,1,10,1,7,3,38,44,22,44};
-        int[] full = render(e,image,values,2,37);
+        int[] values = {4,13,-21,12,9,3,1,10,1,7,3,38,44,22,44,36,28};
+        int[] hsl = {0,0,0, 18,-20,10, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0};
+        int[] full = render(e,image,values,2,37,hsl);
         // Force real tile boundaries on a small, odd-sized image, without allocating a full camera frame.
         Field cap = PhotoEngine.class.getDeclaredField("maxEdge");
         cap.setAccessible(true);
         check(cap.getInt(e)>=w,"Cannot create single-pass reference on this GL device");
         cap.setInt(e,256);
-        int[] tiled = render(e,image,values,2,37);
+        int[] tiled = render(e,image,values,2,37,hsl);
         int[] near = render(e,image,setting(14,1),0,0);
         int max = 0, orientation = 0;
         long sum = 0;

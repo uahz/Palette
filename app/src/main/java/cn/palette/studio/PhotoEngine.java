@@ -31,7 +31,8 @@ public final class PhotoEngine implements AutoCloseable {
             .asFloatBuffer().put(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private ByteBuffer pixels;
     private int program, maxEdge, outputW, outputH, inputW, inputH;
-    private int tone, levels, color, details, look, texCoords, frame;
+    private int tone, levels, color, details, look, texCoords, frame, finish;
+    private final int[] hslLoc = new int[8];
     private WeakReference<Bitmap> uploaded = new WeakReference<>(null);
     private int generation;
 
@@ -40,7 +41,7 @@ public final class PhotoEngine implements AutoCloseable {
         int w = src.getWidth(), h = src.getHeight();
         int sw = Math.min(144, w), sh = Math.min(144, h);
         Bitmap small = Bitmap.createScaledBitmap(src, sw, sh, true);
-        int[] samples = new int[sw * sh], hist = new int[256], values = new int[15];
+        int[] samples = new int[sw * sh], hist = new int[256], values = new int[17];
         small.getPixels(samples, 0, sw, 0, 0, sw, sh);
         if (small != src) small.recycle();
         int count = 0, sum = 0, chroma = 0;
@@ -78,17 +79,24 @@ public final class PhotoEngine implements AutoCloseable {
         return Math.max(lo, Math.min(x, hi));
     }
 
-    public Bitmap render(Bitmap src, int[] values, int filterIndex, int strength) {
-        if (values.length != 15) throw new IllegalArgumentException("Expected 15 adjustments");
+    public Bitmap render(Bitmap src, int[] values, int filterIndex, int strength, int[] hsl) {
+        if (values.length != 17) throw new IllegalArgumentException("Expected 17 adjustments");
+        if (hsl != null && hsl.length != 24) throw new IllegalArgumentException("Expected 24 HSL controls");
         int filter = clamp(filterIndex, 0, 9);
         float mix = filter == 0 ? 0 : clamp(strength, 0, 100) * .01f;
         boolean changed = mix != 0;
-        float[] a = new float[15];
+        float[] a = new float[17];
         for (int i = 0; i < a.length; i++) {
             a[i] = clamp(values[i], i < 11 ? -100 : 0, 100) * .01f;
             changed |= a[i] != 0;
         }
-        if (!changed) {
+        float[] band = new float[24];
+        boolean bands = false;
+        if (hsl != null) for (int i = 0; i < band.length; i++) {
+            band[i] = clamp(hsl[i], -100, 100) * .01f;
+            bands |= band[i] != 0;
+        }
+        if (!changed && !bands) {
             Bitmap copy = src.copy(Bitmap.Config.ARGB_8888, true);
             if (copy == null) throw new OutOfMemoryError("Could not copy photo");
             return copy;
@@ -105,6 +113,10 @@ public final class PhotoEngine implements AutoCloseable {
             int family = filter <= 0 ? 0 : filter <= 3 ? 1 : filter <= 6 ? 2 : filter - 4;
             int warmth = filter == 2 || filter == 5 ? 1 : filter == 3 || filter == 6 ? -1 : 0;
             glUniform3f(look, family, warmth, mix);
+            glUniform4f(finish, a[15], 0f, a[16], bands ? 1f : 0f);
+            if (bands) for (int i = 0; i < 8; i++) {
+                glUniform3f(hslLoc[i], band[i * 3], band[i * 3 + 1], band[i * 3 + 2]);
+            }
             return renderTiles(src, w, h, (int) Math.ceil(radius * 6f) + 1);
         } catch (RuntimeException | OutOfMemoryError ex) {
             close(); // A later, smaller render can create a fresh context.
@@ -257,6 +269,8 @@ public final class PhotoEngine implements AutoCloseable {
         look = glGetUniformLocation(program, "look");
         texCoords = glGetUniformLocation(program, "texCoords");
         frame = glGetUniformLocation(program, "frame");
+        finish = glGetUniformLocation(program, "finish");
+        for (int i = 0; i < hslLoc.length; i++) hslLoc[i] = glGetUniformLocation(program, "hsl" + i);
         glGenTextures(2, textures, 0);
         for (int tex : textures) {
             glBindTexture(GL_TEXTURE_2D, tex);
@@ -313,8 +327,14 @@ public final class PhotoEngine implements AutoCloseable {
             uniform vec4 color;           // vibrance, warmth, tint, sharpness
             uniform vec4 details;         // definition, noise reduction, vignette, sample radius
             uniform vec3 look;            // filter family, warmth, strength
+            uniform vec4 finish;          // grain, unused, dehaze, HSL enabled
+            uniform vec3 hsl0, hsl1, hsl2, hsl3, hsl4, hsl5, hsl6, hsl7; // band hue, saturation, luminance
 
             float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+
+            float hash21(vec2 p) {
+                return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+            }
 
             vec3 readColor(vec2 uv) {
                 vec4 s = texture2D(photo, uv);
@@ -419,14 +439,92 @@ public final class PhotoEngine implements AutoCloseable {
                 return mix(c, clamp(f, .0, 1.), look.z);
             }
 
+            vec3 applyDehaze(vec3 c) {
+                float d = finish.z;
+                float k = d * .18;
+                c = clamp((c - k) / max(1. - k, .25), .0, 1.);
+                return clamp(mix(vec3(luma(c)), c, 1. + d * .18), .0, 1.);
+            }
+
+            vec3 rgbToHsl(vec3 c) {
+                float mx = max(c.r, max(c.g, c.b));
+                float mn = min(c.r, min(c.g, c.b));
+                float l = (mx + mn) * .5;
+                float d = mx - mn;
+                float h = .0;
+                float s = .0;
+                if (d > .0001) {
+                    s = d / max(1. - abs(2. * l - 1.), .0001);
+                    if (mx == c.r) h = mod((c.g - c.b) / d, 6.);
+                    else if (mx == c.g) h = (c.b - c.r) / d + 2.;
+                    else h = (c.r - c.g) / d + 4.;
+                    h /= 6.;
+                }
+                return vec3(h, clamp(s, .0, 1.), l);
+            }
+
+            float hueChannel(float p, float q, float t) {
+                t = fract(t);
+                if (t < .1666667) return p + (q - p) * 6. * t;
+                if (t < .5) return q;
+                if (t < .6666667) return p + (q - p) * (.6666667 - t) * 6.;
+                return p;
+            }
+
+            vec3 hslToRgb(vec3 c) {
+                if (c.y <= .0001) return vec3(c.z);
+                float q = c.z < .5 ? c.z * (1. + c.y) : c.z + c.y - c.z * c.y;
+                float p = 2. * c.z - q;
+                return vec3(hueChannel(p, q, c.x + .3333333), hueChannel(p, q, c.x),
+                            hueChannel(p, q, c.x - .3333333));
+            }
+
+            float bandWeight(float h, float center, float width) {
+                float d = abs(h - center);
+                d = min(d, 1. - d);
+                return max(.0, 1. - d / width);
+            }
+
+            vec3 applyHsl(vec3 c) {
+                vec3 t = rgbToHsl(c);
+                float w0 = bandWeight(t.x, .0, .085);
+                float w1 = bandWeight(t.x, .0833, .085);
+                float w2 = bandWeight(t.x, .1667, .13);
+                float w3 = bandWeight(t.x, .3333, .13);
+                float w4 = bandWeight(t.x, .5, .13);
+                float w5 = bandWeight(t.x, .6667, .11);
+                float w6 = bandWeight(t.x, .7639, .085);
+                float w7 = bandWeight(t.x, .875, .085);
+                float total = w0 + w1 + w2 + w3 + w4 + w5 + w6 + w7;
+                if (total <= .0001) return c;
+                vec3 shift = (hsl0 * w0 + hsl1 * w1 + hsl2 * w2 + hsl3 * w3
+                            + hsl4 * w4 + hsl5 * w5 + hsl6 * w6 + hsl7 * w7) / total;
+                t.x = fract(t.x + shift.x * .085);
+                t.y = clamp(t.y * (1. + shift.y * .85), .0, 1.);
+                t.z = clamp(t.z + shift.z * .22 * (1. - abs(2. * t.z - 1.) * .55), .0, 1.);
+                return hslToRgb(t);
+            }
+
             void main() {
                 vec2 uv = (gl_FragCoord.xy + texCoords.zw) * texCoords.xy;
                 vec4 source = texture2D(photo, uv);
                 vec3 c = source.rgb / max(source.a, .00392);
                 if (color.w + details.x + details.y > .0) c = textureDetail(c, uv);
-                c = applyFilter(applyColor(applyTone(c)));
+                if (finish.z > .0) c = applyDehaze(c);
+                c = applyTone(c);
+                c = applyColor(c);
+                if (finish.w > .5) c = applyHsl(c);
+                c = applyFilter(c);
                 vec2 radial = ((gl_FragCoord.xy + frame.zw) * frame.xy) * 2. - 1.;
                 c *= 1. - .78 * details.z * smoothstep(.16, 1.92, dot(radial, radial));
+                if (finish.x > .0) {
+                    // frame.zw is the tile origin in the full image, so grain never shifts per tile.
+                    vec2 cell = floor((gl_FragCoord.xy + frame.zw) * .8);
+                    float noise = hash21(cell) + hash21(cell + 31.7) - 1.;
+                    float weight = .35 + .65 * (1. - clamp(luma(c), .0, 1.));
+                    c += noise * finish.x * .1 * weight;
+                }
+                c = clamp(c, .0, 1.);
                 gl_FragColor = vec4(c * source.a, source.a);
             }
             """;

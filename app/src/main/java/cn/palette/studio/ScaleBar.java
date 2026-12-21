@@ -39,13 +39,16 @@ final class ScaleBar extends View {
         float w=getWidth(), h=getHeight(), cx=w/2, cy=h/2;
         p.setStrokeCap(Paint.Cap.ROUND);
         if (!ruler) {
-            float x=10*d+(w-20*d)*value/100f;
+            float span=100f-min;
+            float x=10*d+(w-20*d)*(value-min)/span;
+            float origin=10*d+(w-20*d)*(-min)/span;
             p.setColor(LINE); p.setStrokeWidth(3*d);
             c.drawLine(10*d,cy,w-10*d,cy,p);
             p.setColor(GOLD);
-            c.drawLine(10*d,cy,x,cy,p);
+            c.drawLine(origin,cy,x,cy,p);
             p.setColor(WHITE);
             c.drawCircle(x,cy,9*d,p);
+            if(min<0) { p.setColor(LINE); c.drawCircle(origin,cy,1.6f*d,p); }
             return;
         }
         for(int i=min;i<=100;i+=2) {
@@ -89,7 +92,7 @@ final class ScaleBar extends View {
         if(ruler) {
             float dx=startX-e.getX();
             set(initial+Math.round(dx/(3.55f*d)));
-        } else set(Math.round((e.getX()-10*d)*100/Math.max(1,getWidth()-20*d)));
+        } else set(Math.round(min+(e.getX()-10*d)*(100f-min)/Math.max(1,getWidth()-20*d)));
         if(e.getActionMasked()==MotionEvent.ACTION_UP) {end.run(); performClick();}
         return true;
     }

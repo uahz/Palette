@@ -14,6 +14,13 @@
   5. 如有必要同步更新 `README.md` 与 `QA.md`。
 - `ROADMAP.md` 的更新与发版改动一起提交并推送；若 Release 已先发布，立即用单独提交补齐（提交信息如 `docs: 更新版本更新计划表到 vX.Y.Z`），保持仓库内容与线上 Release 一致。
 
+## 交付前检查（必须，先检查再提交/交付）
+
+- **每次交付或向 GitHub 提交（commit / push / Release）之前，必须先检查软件是否存在 BUG、错误或其他问题；确认没有问题后再提交与交付。**
+- 至少完成：本地单元测试、Android Lint（0 错误 0 警告）、签名发布包构建、发布包检查（`qa/release/Test-Release.ps1`）、`qa/engine` 与 `qa/geometry` 的编译+D8 步骤（有模拟器时完整运行）、`git diff` 逐文件走查、边界条件与异常路径复核。
+- 发现的任何 BUG、警告、不一致或未验证项，先修复并重新检查；确实无法在本机验证的（如实体机/模拟器项），必须在 `QA.md` 与交付说明中如实写明，不得隐瞒。
+- 检查通过后再 `git commit`、打 tag、`git push` 与创建 Release；提交信息与发布说明不得夸大验证范围。
+
 ## 发布流程
 
 1. 修改 `app/build.gradle` 的 `versionCode`（加 1）与 `versionName`。

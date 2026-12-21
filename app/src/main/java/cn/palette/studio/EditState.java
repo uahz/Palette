@@ -11,7 +11,8 @@ final class EditState implements Serializable {
     static final int[] COLORS = {0xffb1d7ff, 0xffffaa9d, 0xffc7c6bd, 0xffffb860, 0xffffdc85, 0xffe6a8db,
             0xffff655e, 0xffa0d4b2, 0xffffecba, 0xffa6b8ec, 0xffff975e, 0xff77ccff, 0xffe1c8b6};
     static final String[] TOOLS = {"曝光", "鲜明度", "高光", "阴影", "对比度", "亮度", "黑点", "饱和度",
-            "自然饱和度", "色温", "色调", "锐度", "清晰度", "降噪", "晕影"};
+            "自然饱和度", "色温", "色调", "锐度", "清晰度", "降噪", "晕影", "颗粒", "去雾"};
+    static final String[] HSL_BANDS = {"红", "橙", "黄", "绿", "青", "蓝", "紫", "洋红"};
     static final String[] FILTERS = {"原图", "鲜明", "鲜暖色", "鲜冷色", "反差色", "反差暖色", "反差冷色", "单色", "银色调", "黑白"};
     static final String[] ASPECTS = {"自由", "1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2"};
     private static final float[] RATIOS = {0, 1, 3f/4, 4f/3, 9f/16, 16f/9, 2f/3, 3f/2};
@@ -35,6 +36,8 @@ final class EditState implements Serializable {
     };
 
     int[] values = new int[TOOLS.length];
+    // Eight hue bands, each with hue, saturation and luminance shifts from -100 to 100.
+    int[] hsl = new int[HSL_BANDS.length * 3];
     int style, tone, color, strength = 100;
     int filter, filterStrength = 100;
     int turns, aspect;
@@ -43,8 +46,20 @@ final class EditState implements Serializable {
 
     EditState() {}
 
+    /** Normalises state saved by older builds (15 scalar tools, no HSL array). */
+    private void readObject(java.io.ObjectInputStream in)
+            throws java.io.IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        int[] tools = new int[TOOLS.length];
+        if (values != null) System.arraycopy(values, 0, tools, 0, Math.min(values.length, tools.length));
+        values = tools;
+        int[] bands = new int[HSL_BANDS.length * 3];
+        if (hsl != null) System.arraycopy(hsl, 0, bands, 0, Math.min(hsl.length, bands.length));
+        hsl = bands;
+    }
     EditState(EditState other) {
         values = other.values.clone();
+        hsl = other.hsl.clone();
         style = other.style;
         tone = other.tone;
         color = other.color;
@@ -77,6 +92,35 @@ final class EditState implements Serializable {
             out[i] = Math.max(i < 11 ? -100 : 0, Math.min(100, out[i] + Math.round(adjustments[i] * amount)));
         }
         return out;
+    }
+
+    int[] effectiveHsl() {
+        int[] out = new int[hsl.length];
+        for (int i = 0; i < out.length; i++) out[i] = Math.max(-100, Math.min(100, hsl[i]));
+        return out;
+    }
+
+    boolean hslChanged() {
+        for (int v : hsl) if (v != 0) return true;
+        return false;
+    }
+
+    /** Colour parameters only, without crop or rotation; used by presets and clipboard. */
+    EditState params() {
+        EditState out = new EditState();
+        out.applyParams(this);
+        return out;
+    }
+
+    void applyParams(EditState other) {
+        values = other.values.clone();
+        hsl = other.hsl.clone();
+        style = other.style;
+        tone = other.tone;
+        color = other.color;
+        strength = other.strength;
+        filter = other.filter;
+        filterStrength = other.filterStrength;
     }
 
     float ratio() { return RATIOS[aspect]; }
@@ -119,7 +163,8 @@ final class EditState implements Serializable {
 
     @Override public boolean equals(Object obj) {
         if (!(obj instanceof EditState other)) return false;
-        return Arrays.equals(values, other.values) && style == other.style && tone == other.tone
+        return Arrays.equals(values, other.values) && Arrays.equals(hsl, other.hsl)
+                && style == other.style && tone == other.tone
                 && color == other.color && strength == other.strength && filter == other.filter
                 && filterStrength == other.filterStrength && turns == other.turns
                 && mirror == other.mirror && aspect == other.aspect && left == other.left
@@ -127,7 +172,8 @@ final class EditState implements Serializable {
     }
 
     @Override public int hashCode() {
-        return Objects.hash(Arrays.hashCode(values), style, tone, color, strength, filter, filterStrength,
+        return Objects.hash(Arrays.hashCode(values), Arrays.hashCode(hsl), style, tone, color, strength,
+                filter, filterStrength,
                 turns, mirror, aspect, left, top, right, bottom);
     }
 }

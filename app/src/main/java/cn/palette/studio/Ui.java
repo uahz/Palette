@@ -80,7 +80,7 @@ final class Ui {
     }
 
     static final int STYLES_TAB=20, EDIT_TAB=21, FILTERS_TAB=22, CROP_TAB=23,
-            ADD=24, UNDO=25, REDO=26, MAGIC=27, ROTATE=28, MIRROR=29, RESET=30;
+            ADD=24, UNDO=25, REDO=26, MAGIC=27, ROTATE=28, MIRROR=29, RESET=30, HSL_ICON=31;
 
     /** Original 24-unit line icons. The slider controls use the same visual vocabulary as the tabs. */
     static final class Mark extends Drawable {
@@ -266,6 +266,22 @@ final class Ui {
                 case 14 -> {
                     c.drawRoundRect(2,4,22,20,3,3,p);
                     c.drawOval(5,6.5f,19,17.5f,p);
+                }
+                case 15 -> {
+                    dot(c,5,6,1.3f); dot(c,10,4,1.0f); dot(c,16,7,1.5f);
+                    dot(c,7,11,1.0f); dot(c,12,13,1.4f); dot(c,18,12,1.0f);
+                    dot(c,5,17,1.4f); dot(c,10,19,1.1f); dot(c,15,18,1.3f); dot(c,20,20,1.0f);
+                }
+                case 16 -> {
+                    c.drawCircle(12,9,4.2f,p);
+                    for (int i=0;i<4;i++) {
+                        float y=14+i*2.4f, x=4+(i%2)*2.5f;
+                        c.drawLine(x,y,24-x,y,p);
+                    }
+                }
+                case HSL_ICON -> {
+                    c.drawCircle(12,12,8.2f,p);
+                    dot(c,12,3.8f,2.2f); dot(c,19.1f,16.1f,2.2f); dot(c,4.9f,16.1f,2.2f);
                 }
             }
             c.restore();

@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class EditStateTest {
     @Test public void defaultImageIsNeutral() {
-        assertArrayEquals(new int[15],new EditState().effective());
+        assertArrayEquals(new int[EditState.TOOLS.length],new EditState().effective());
     }
     @Test public void styleIntensityDoesNotEraseManualAdjustments() {
         EditState s=new EditState();
@@ -60,5 +60,54 @@ public class EditStateTest {
         EditState before=new EditState(s);
         s.flip();s.rotate();s.flip();s.rotate();
         assertEquals(before,s);
+    }
+    @Test public void hslBandsAreCopiedClampedAndCompared() {
+        EditState s=new EditState();
+        s.hsl[0]=45;s.hsl[23]=-80;
+        EditState copy=new EditState(s);
+        assertEquals(s,copy);
+        assertEquals(s.hashCode(),copy.hashCode());
+        assertTrue(s.hslChanged());
+        s.hsl[0]=0;s.hsl[23]=0;
+        assertNotEquals(s,copy);
+        assertFalse(s.hslChanged());
+        s.hsl[5]=500;s.hsl[6]=-500;
+        int[] effective=s.effectiveHsl();
+        assertEquals(24,effective.length);
+        assertEquals(100,effective[5]);
+        assertEquals(-100,effective[6]);
+    }
+    @Test public void presetsCopyColourWithoutCrop() {
+        EditState s=new EditState();
+        s.style=4;s.tone=22;s.color=-31;s.strength=65;s.filter=3;s.filterStrength=40;
+        s.values[0]=12;s.values[16]=55;s.hsl[7]=-40;
+        s.left=.1f;s.top=.2f;s.right=.9f;s.bottom=.8f;s.turns=1;s.mirror=true;s.aspect=2;
+        EditState params=s.params();
+        assertEquals(0,params.turns);assertEquals(0,params.aspect);assertFalse(params.mirror);
+        assertEquals(0f,params.left,0f);assertEquals(1f,params.right,0f);
+        EditState target=new EditState();
+        target.left=.25f;target.right=.75f;
+        target.applyParams(params);
+        assertEquals(4,target.style);assertEquals(22,target.tone);assertEquals(-31,target.color);
+        assertEquals(65,target.strength);assertEquals(3,target.filter);assertEquals(40,target.filterStrength);
+        assertEquals(12,target.values[0]);assertEquals(55,target.values[16]);assertEquals(-40,target.hsl[7]);
+        assertEquals(.25f,target.left,0f);assertEquals(.75f,target.right,0f);
+    }
+    @Test public void presetsRoundTripThroughJson() {
+        EditState s=new EditState();
+        s.style=7;s.tone=-18;s.color=44;s.strength=55;s.filter=6;s.filterStrength=70;
+        for(int i=0;i<s.values.length;i++) s.values[i]=(i<11?-1:1)*(10+i*3);
+        for(int i=0;i<s.hsl.length;i++) s.hsl[i]=(i%3==0?-30:20)+i;
+        java.util.List<Presets.Preset> items=new java.util.ArrayList<>();
+        items.add(new Presets.Preset("晨雾",s.params()));
+        items.add(new Presets.Preset("夜色",new EditState()));
+        String json=Presets.encode(items);
+        java.util.List<Presets.Preset> back=Presets.decode(json);
+        assertEquals(2,back.size());
+        assertEquals("晨雾",back.get(0).name);
+        assertEquals(s.params(),back.get(0).state);
+        assertEquals("夜色",back.get(1).name);
+        assertTrue(Presets.decode("not json").isEmpty());
+        assertTrue(Presets.decode("").isEmpty());
     }
 }

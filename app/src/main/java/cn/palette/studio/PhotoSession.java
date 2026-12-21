@@ -33,11 +33,12 @@ final class PhotoSession {
     private int generation, thumbVersion;
 
     private static final class Request {
-        final int[] values;
+        final int[] values, hsl;
         final int filter, mix;
         final Bitmap bitmap;
         Request(EditState s, Bitmap bitmap) {
             values = s.effective();
+            hsl = s.effectiveHsl();
             filter = s.filter;
             mix = s.filterStrength;
             this.bitmap = bitmap;
@@ -98,7 +99,7 @@ final class PhotoSession {
         worker.execute(() -> {
             Bitmap output = null;
             try {
-                output = engine.render(job.bitmap, job.values, job.filter, job.mix);
+                output = engine.render(job.bitmap, job.values, job.filter, job.mix, job.hsl);
             } catch (RuntimeException | OutOfMemoryError ex) {
                 fail("无法生成预览，请重试或换一张照片", ex, false);
             }
@@ -120,10 +121,10 @@ final class PhotoSession {
         worker.execute(() -> {
             try {
                 Bitmap small = scale(photo,192);
-                int[] values = snap.effective();
+                int[] values = snap.effective(), hsl = snap.effectiveHsl();
                 Bitmap[] results = new Bitmap[EditState.FILTERS.length];
                 for (int i=0; i<results.length; i++) {
-                    Bitmap filtered = engine.render(small,values,i,100);
+                    Bitmap filtered = engine.render(small,values,i,100,hsl);
                     results[i] = PhotoCanvas.exportCrop(filtered,snap);
                     if (results[i] != filtered) filtered.recycle();
                 }
@@ -150,10 +151,12 @@ final class PhotoSession {
                     sourceBitmap = PhotoIO.load(context, photo, 8192, pixels);
                     boolean png = sourceBitmap.hasAlpha();
                     int[] values = snap.effective();
-                    if ((snap.filter == 0 || snap.filterStrength == 0) && Arrays.equals(values, new int[15]))
+                    if ((snap.filter == 0 || snap.filterStrength == 0)
+                            && Arrays.equals(values, new int[EditState.TOOLS.length]) && !snap.hslChanged())
                         result = sourceBitmap;
                     else {
-                        result = engine.render(sourceBitmap, values, snap.filter, snap.filterStrength);
+                        result = engine.render(sourceBitmap, values, snap.filter, snap.filterStrength,
+                                snap.effectiveHsl());
                         sourceBitmap.recycle();
                     }
                     output = PhotoCanvas.exportCrop(result, snap);

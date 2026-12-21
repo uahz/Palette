@@ -21,6 +21,8 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
     private final ArrayDeque<EditState> undo=new ArrayDeque<>(), redo=new ArrayDeque<>();
     private EditState lastSaved=new EditState(), before, restore;
     EditState state=new EditState();
+    EditState clipboard;
+    Presets presets;
     int mode=0, tool=0;
     int[] automatic;
     Bitmap original;
@@ -44,6 +46,7 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         if(Build.VERSION.SDK_INT>=29) w.setNavigationBarContrastEnforced(false);
         if(Build.VERSION.SDK_INT>=33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::leave);
+        presets=new Presets(this);
         session=new PhotoSession(this,this);
         Uri start=null;
         if(saved!=null) {
@@ -194,6 +197,12 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
     }
     void mutate(Runnable action) {
         begin();action.run();commit();refresh(false);
+    }
+    void applyParams(EditState p) {
+        if(p==null)return;
+        mutate(()->state.applyParams(p));
+        if(mode==3)session.preview(state,false);
+        if(mode==2)session.thumbnails(state);
     }
     void refresh(boolean switching) {
         updateBar();

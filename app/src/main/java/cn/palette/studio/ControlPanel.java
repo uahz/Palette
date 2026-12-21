@@ -10,7 +10,9 @@ import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 
@@ -26,7 +28,8 @@ final class ControlPanel extends LinearLayout {
     private boolean compact, switching;
     private Bitmap[] thumbs;
     private ImageView[] thumbViews;
-    private int scrollX;
+    private int scrollX, hslBand;
+    private static final int HSL_TOOL=EditState.TOOLS.length;
 
     ControlPanel(EditorActivity a) {
         super(a);
@@ -99,6 +102,11 @@ final class ControlPanel extends LinearLayout {
             strip.addView(t,size(a,LayoutParams.WRAP_CONTENT,32,0));
             if(active)reveal(t);
         }
+        TextView presets=button(a,"预设…",MUTED,this::openPresets);
+        presets.setTextSize(13);
+        press(presets,0xff2a2a2e,18);
+        presets.setPadding(dp(a,10),0,dp(a,10),0);
+        strip.addView(presets,size(a,LayoutParams.WRAP_CONTENT,32,0));
         LinearLayout padRow=box(a,false);
         padRow.setPadding(dp(a,17),dp(a,3),dp(a,8),dp(a,3));
         LinearLayout numbers=box(a,true);
@@ -142,7 +150,13 @@ final class ControlPanel extends LinearLayout {
         addView(row,size(a,MATCH,compact?38:44,0));
     }
 
+    private boolean hslChanged() {
+        for(int v:s.hsl) if(v!=0) return true;
+        return false;
+    }
+
     private void adjustments() {
+        if(a.tool>=HSL_TOOL) { hsl(); return; }
         int index=a.tool;
         String name=EditState.TOOLS[index];
         int min=index<11?-100:0;
@@ -154,30 +168,34 @@ final class ControlPanel extends LinearLayout {
 
         startStrip(compact?77:93);
         boolean auto=Arrays.equals(s.values,a.automatic);
-        for(int i=-1;i<EditState.TOOLS.length;i++) {
+        for(int i=-1;i<=HSL_TOOL;i++) {
             int id=i;
-            boolean sel=id==index, changed=i<0?auto:s.values[i]!=0;
+            boolean sel=id==index, changed=i<0?auto:i<HSL_TOOL?s.values[i]!=0:hslChanged();
             int tint=sel?Color.BLACK:changed?GOLD:WHITE;
             LinearLayout cell=box(a,true);
             ImageView icon=new ImageView(a);
-            icon.setImageDrawable(new Mark(a,i<0?MAGIC:i,tint,24));
+            icon.setImageDrawable(new Mark(a,i<0?MAGIC:i<HSL_TOOL?i:HSL_ICON,tint,24));
             icon.setScaleType(ImageView.ScaleType.CENTER);
             GradientDrawable circle=round(a,sel?GOLD:PANEL,24);
             if(changed&&!sel)circle.setStroke(dp(a,1.2f),GOLD);
             icon.setBackground(circle);
             cell.addView(icon,size(a,42,42,0));
-            TextView title=label(a,id<0?"自动":EditState.TOOLS[i],11,sel||changed?GOLD:MUTED);
+            TextView title=label(a,id<0?"自动":i<HSL_TOOL?EditState.TOOLS[i]:"分色",11,sel||changed?GOLD:MUTED);
             title.setPadding(0,dp(a,4),0,0);
             cell.addView(title,size(a,MATCH,23,0));
             cell.setSelected(sel);
             cell.setFocusable(true);
             cell.setOnClickListener(v->{
                 if(id<0)a.mutate(()->s.values=Arrays.equals(s.values,a.automatic)
-                        ? new int[15] : a.automatic.clone());
+                        ? new int[EditState.TOOLS.length] : a.automatic.clone());
+                else if(id==HSL_TOOL) {
+                    if(a.tool!=HSL_TOOL) {a.tool=HSL_TOOL;a.refresh(false);}
+                    else a.mutate(()->Arrays.fill(s.hsl,0));
+                }
                 else if(id!=a.tool) {a.tool=id;a.refresh(false);}
                 else a.mutate(()->s.values[id]=0);
             });
-            if(id>=0)cell.setOnLongClickListener(v->{
+            if(id>=0&&id<HSL_TOOL)cell.setOnLongClickListener(v->{
                 exact(EditState.TOOLS[id],id<11?-100:0,s.values[id],n->s.values[id]=n);return true;
             });
             strip.addView(cell,size(a,i==8?69:60,MATCH,0));
@@ -197,6 +215,121 @@ final class ControlPanel extends LinearLayout {
         addView(ruler,size(a,MATCH,0,1));
     }
 
+    private void hsl() {
+        startStrip(compact?38:44);
+        int[] colors={0xffff5a4d,0xffff9a3c,0xffffd84a,0xff5fcf6a,0xff3fd0c9,0xff4a9bff,0xff9a6bff,0xffff5cc0};
+        for(int i=0;i<EditState.HSL_BANDS.length;i++) {
+            int id=i;
+            boolean active=hslBand==i;
+            TextView t=button(a,EditState.HSL_BANDS[i],active?Color.BLACK:WHITE,()->{
+                if(hslBand!=id){hslBand=id;a.refresh(false);}
+            });
+            t.setTextSize(12);
+            press(t,active?GOLD:PANEL,16);
+            GradientDrawable dot=round(a,colors[i],5);
+            dot.setBounds(0,0,dp(a,10),dp(a,10));
+            t.setCompoundDrawables(dot,null,null,null);
+            t.setCompoundDrawablePadding(dp(a,5));
+            t.setPadding(dp(a,9),0,dp(a,9),0);
+            t.setSelected(active);
+            strip.addView(t,size(a,LayoutParams.WRAP_CONTENT,30,0));
+            if(active)reveal(t);
+        }
+        TextView clear=button(a,"清零",MUTED,()->a.mutate(()->{
+            int b=hslBand*3;s.hsl[b]=0;s.hsl[b+1]=0;s.hsl[b+2]=0;
+        }));
+        clear.setTextSize(12);
+        press(clear,0xff2a2a2e,16);
+        clear.setPadding(dp(a,9),0,dp(a,9),0);
+        strip.addView(clear,size(a,LayoutParams.WRAP_CONTENT,30,0));
+        int base=hslBand*3;
+        String[] names={"色相","饱和度","明度"};
+        for(int k=0;k<3;k++) {
+            int idx=base+k;
+            hslRow(names[k],()->s.hsl[idx],v->s.hsl[idx]=v);
+        }
+    }
+
+    private void hslRow(String name,IntSupplier get,IntConsumer set) {
+        LinearLayout row=box(a,false);
+        row.setPadding(dp(a,10),0,dp(a,10),0);
+        TextView num=button(a,String.valueOf(get.getAsInt()),WHITE,()->exact(name,-100,get.getAsInt(),set));
+        num.setTextSize(14);
+        ScaleBar slider=new ScaleBar(a,name,false,-100,get.getAsInt(),a::begin,v->{
+            set.accept(v);num.setText(String.valueOf(v));a.changing();
+        },a::commit);
+        row.addView(label(a,name,13,MUTED),size(a,48,MATCH,0));
+        row.addView(slider,size(a,0,MATCH,1));
+        row.addView(num,size(a,48,MATCH,0));
+        addView(row,size(a,MATCH,compact?38:44,0));
+    }
+
+    private void openPresets() {
+        List<Presets.Preset> list=a.presets.list();
+        List<String> labels=new ArrayList<>();
+        for(Presets.Preset p:list) labels.add(p.name);
+        labels.add("保存当前参数为预设…");
+        labels.add("复制当前参数");
+        if(a.clipboard!=null) labels.add("粘贴参数");
+        if(!list.isEmpty()) labels.add("删除预设…");
+        String[] items=labels.toArray(new String[0]);
+        new AlertDialog.Builder(a).setTitle("预设与参数").setItems(items,(d,which)->{
+            if(which<list.size()) {
+                a.applyParams(list.get(which).state);
+                a.message("已套用预设「"+items[which]+"」");
+                return;
+            }
+            String item=items[which];
+            if(item.startsWith("保存")) savePresetDialog();
+            else if(item.equals("复制当前参数")) {
+                a.clipboard=a.state.params();
+                a.message("已复制当前参数");
+            } else if(item.equals("粘贴参数")) {
+                a.applyParams(a.clipboard);
+                a.message("已粘贴参数");
+            } else deletePresetDialog(list);
+        }).setNegativeButton("取消",null).show();
+    }
+
+    private void savePresetDialog() {
+        if(a.presets.list().size()>=Presets.LIMIT) { a.message("最多保存 "+Presets.LIMIT+" 个预设"); return; }
+        EditText field=new EditText(a);
+        field.setSingleLine(true);
+        field.setHint("预设名称");
+        field.setTextSize(15);
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        FrameLayout container=new FrameLayout(a);
+        container.setPadding(dp(a,24),dp(a,12),dp(a,24),dp(a,6));
+        container.addView(field);
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("保存当前参数为预设").setView(container)
+                .setPositiveButton("保存",null).setNegativeButton("取消",null).create();
+        dialog.setOnShowListener(d->{
+            Button apply=dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+            apply.setOnClickListener(v->{
+                String name=field.getText().toString().trim();
+                if(name.isEmpty()) { field.setError("请输入预设名称"); return; }
+                if(name.length()>20) name=name.substring(0,20);
+                if(a.presets.save(name,a.state)) {
+                    dialog.dismiss(); a.message("已保存预设「"+name+"」");
+                } else field.setError("无法保存预设");
+            });
+            field.setOnEditorActionListener((view,action,event)->{
+                if(action!=EditorInfo.IME_ACTION_DONE)return false;
+                apply.performClick();return true;
+            });
+        });
+        dialog.show();
+        field.requestFocus();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+    }
+
+    private void deletePresetDialog(List<Presets.Preset> list) {
+        String[] names=new String[list.size()];
+        for(int i=0;i<names.length;i++) names[i]=list.get(i).name;
+        new AlertDialog.Builder(a).setTitle("删除预设").setItems(names,(d,which)->{
+            if(a.presets.remove(which)) a.message("已删除预设「"+names[which]+"」");
+        }).setNegativeButton("取消",null).show();
+    }
     void clearThumbnails(){thumbs=null;}
     void thumbnails(Bitmap[] images) {
         thumbs=images;
