@@ -13,8 +13,9 @@ final class EditState implements Serializable {
     static final String[] TOOLS = {"曝光", "鲜明度", "高光", "阴影", "对比度", "亮度", "黑点", "饱和度",
             "自然饱和度", "色温", "色调", "锐度", "清晰度", "降噪", "晕影", "颗粒", "去雾"};
     static final String[] HSL_BANDS = {"红", "橙", "黄", "绿", "青", "蓝", "紫", "洋红"};
+    static final String[] CURVE_CHANNELS = {"RGB", "红", "绿", "蓝"};
     static final String[] FILTERS = {"原图", "鲜明", "鲜暖色", "鲜冷色", "反差色", "反差暖色", "反差冷色", "单色", "银色调", "黑白"};
-    static final String[] ASPECTS = {"自由", "1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2"};
+    static final String[] ASPECTS = {"自由", "1:1", "3:4", "4:3", "9:16", "16:9", "2:3", "3:2", "自定义"};
     private static final float[] RATIOS = {0, 1, 3f/4, 4f/3, 9f/16, 16f/9, 2f/3, 3f/2};
     // Presets contribute brilliance, highlights, shadows, contrast, black point,
     // saturation, vibrance, temperature and tint independently of manual edits.
@@ -38,6 +39,9 @@ final class EditState implements Serializable {
     int[] values = new int[TOOLS.length];
     // Eight hue bands, each with hue, saturation and luminance shifts from -100 to 100.
     int[] hsl = new int[HSL_BANDS.length * 3];
+    // Master, red, green and blue tone curves with five fixed-x points each.
+    int[] curve = Curves.identity();
+    float customRatio = 1f;
     int style, tone, color, strength = 100;
     int filter, filterStrength = 100;
     int turns, aspect;
@@ -53,6 +57,8 @@ final class EditState implements Serializable {
         int[] tools = new int[TOOLS.length];
         if (values != null) System.arraycopy(values, 0, tools, 0, Math.min(values.length, tools.length));
         values = tools;
+        if (curve == null || curve.length != Curves.CHANNELS * Curves.POINTS) curve = Curves.identity();
+        if (!(customRatio > 0f) || Float.isNaN(customRatio)) customRatio = 1f;
         int[] bands = new int[HSL_BANDS.length * 3];
         if (hsl != null) System.arraycopy(hsl, 0, bands, 0, Math.min(hsl.length, bands.length));
         hsl = bands;
@@ -60,6 +66,8 @@ final class EditState implements Serializable {
     EditState(EditState other) {
         values = other.values.clone();
         hsl = other.hsl.clone();
+        curve = other.curve.clone();
+        customRatio = other.customRatio;
         style = other.style;
         tone = other.tone;
         color = other.color;
@@ -100,6 +108,9 @@ final class EditState implements Serializable {
         return out;
     }
 
+    boolean curveChanged() { return !Curves.isIdentity(curve); }
+    byte[] curveLut() { return Curves.lut(curve); }
+
     boolean hslChanged() {
         for (int v : hsl) if (v != 0) return true;
         return false;
@@ -115,6 +126,7 @@ final class EditState implements Serializable {
     void applyParams(EditState other) {
         values = other.values.clone();
         hsl = other.hsl.clone();
+        curve = other.curve.clone();
         style = other.style;
         tone = other.tone;
         color = other.color;
@@ -123,7 +135,7 @@ final class EditState implements Serializable {
         filterStrength = other.filterStrength;
     }
 
-    float ratio() { return RATIOS[aspect]; }
+    float ratio() { return aspect < RATIOS.length ? RATIOS[aspect] : customRatio; }
 
     void resetCrop() {
         turns = aspect = 0;
@@ -158,12 +170,16 @@ final class EditState implements Serializable {
         top = x;
         bottom = right;
         right = 1 - y;
-        if (aspect > 1) aspect ^= 1;
+        if (aspect > 1) {
+            if (aspect < RATIOS.length) aspect ^= 1;
+            else customRatio = 1f / customRatio;
+        }
     }
 
     @Override public boolean equals(Object obj) {
         if (!(obj instanceof EditState other)) return false;
         return Arrays.equals(values, other.values) && Arrays.equals(hsl, other.hsl)
+                && Arrays.equals(curve, other.curve) && customRatio == other.customRatio
                 && style == other.style && tone == other.tone
                 && color == other.color && strength == other.strength && filter == other.filter
                 && filterStrength == other.filterStrength && turns == other.turns
@@ -172,7 +188,8 @@ final class EditState implements Serializable {
     }
 
     @Override public int hashCode() {
-        return Objects.hash(Arrays.hashCode(values), Arrays.hashCode(hsl), style, tone, color, strength,
+        return Objects.hash(Arrays.hashCode(values), Arrays.hashCode(hsl), Arrays.hashCode(curve),
+                customRatio, style, tone, color, strength,
                 filter, filterStrength,
                 turns, mirror, aspect, left, top, right, bottom);
     }

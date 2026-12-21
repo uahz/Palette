@@ -41,7 +41,7 @@ $annotationJar = Get-AndroidxJar 'androidx.annotation'
 $classpath = @("$api\android.jar", $mock, $exifJar, $annotationJar) -join ';'
 
 & "$env:JAVA_HOME\bin\javac.exe" --release 17 -cp $classpath -encoding UTF-8 -d $classes `
-    "$source\EditState.java" "$source\PhotoCanvas.java" "$source\PhotoIO.java" "$PSScriptRoot\GeometryChecks.java"
+    "$source\EditState.java" "$source\Curves.java" "$source\PhotoCanvas.java" "$source\PhotoIO.java" "$PSScriptRoot\GeometryChecks.java"
 if ($LASTEXITCODE -ne 0) { throw 'Geometry checks failed to compile' }
 $files = @(Get-ChildItem -Path "$classes\cn\palette\studio" -Filter '*.class' | ForEach-Object { $_.FullName })
 & "$sdk\build-tools\36.0.0\d8.bat" --lib "$api\android.jar" --lib $mock --min-api 26 --output $jar $files $exifJar $annotationJar

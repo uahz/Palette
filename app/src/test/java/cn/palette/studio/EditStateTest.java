@@ -80,7 +80,7 @@ public class EditStateTest {
     @Test public void presetsCopyColourWithoutCrop() {
         EditState s=new EditState();
         s.style=4;s.tone=22;s.color=-31;s.strength=65;s.filter=3;s.filterStrength=40;
-        s.values[0]=12;s.values[16]=55;s.hsl[7]=-40;
+        s.values[0]=12;s.values[16]=55;s.hsl[7]=-40;s.curve[2]=150;
         s.left=.1f;s.top=.2f;s.right=.9f;s.bottom=.8f;s.turns=1;s.mirror=true;s.aspect=2;
         EditState params=s.params();
         assertEquals(0,params.turns);assertEquals(0,params.aspect);assertFalse(params.mirror);
@@ -109,5 +109,49 @@ public class EditStateTest {
         assertEquals("夜色",back.get(1).name);
         assertTrue(Presets.decode("not json").isEmpty());
         assertTrue(Presets.decode("").isEmpty());
+    }
+    @Test public void curveLutIsMonotoneAndSelective() {
+        assertNull(Curves.lut(Curves.identity()));
+        int[] master=Curves.identity();
+        master[1]=40;master[2]=150;master[3]=220;
+        byte[] lut=Curves.lut(master);
+        assertNotNull(lut);
+        assertEquals(1024,lut.length);
+        int previous=-1;
+        for(int v=0;v<256;v++){
+            int r=lut[v*4]&255,g=lut[v*4+1]&255,b=lut[v*4+2]&255;
+            assertEquals(255,lut[v*4+3]&255);
+            assertTrue(r==g && g==b);
+            assertTrue(r>=previous);
+            previous=r;
+        }
+        assertEquals(0,lut[0]&255);
+        assertEquals(255,lut[255*4]&255);
+        assertEquals(150,lut[128*4]&255);
+        int[] red=Curves.identity();
+        red[5]=0;red[6]=32;red[7]=64;red[8]=96;red[9]=128;
+        byte[] redLut=Curves.lut(red);
+        assertEquals(64,redLut[128*4]&255);
+        assertEquals(128,redLut[128*4+1]&255);
+        assertEquals(128,redLut[128*4+2]&255);
+        int[] flat=Curves.identity();
+        for(int i=0;i<5;i++) flat[i]=128;
+        byte[] flatLut=Curves.lut(flat);
+        for(int v=0;v<256;v++) assertEquals(128,flatLut[v*4]&255);
+    }
+    @Test public void customAspectRatioFollowsRotation() {
+        for (float photo : new float[]{.5f, .8f, 1.5f}) {
+            EditState s = new EditState();
+            s.customRatio = 5f / 4f;
+            s.selectAspect(EditState.ASPECTS.length - 1, photo);
+            for (int n = 0; n < 4; n++) {
+                float aspect = (s.right - s.left) / (s.bottom - s.top) * ((n % 2 == 0) ? photo : 1f / photo);
+                assertEquals(s.ratio(), aspect, .00001f);
+                s.rotate();
+            }
+            assertEquals(0, s.turns);
+            assertEquals(EditState.ASPECTS.length - 1, s.aspect);
+            assertEquals(5f / 4f, s.customRatio, .00001f);
+        }
     }
 }

@@ -1,4 +1,5 @@
 import android.graphics.Bitmap;
+import cn.palette.studio.Curves;
 import cn.palette.studio.PhotoEngine;
 
 import java.lang.reflect.Field;
@@ -65,12 +66,17 @@ public final class EngineRegression {
     }
 
     private static int[] render(PhotoEngine e, Bitmap image, int[] values, int filter, int strength) {
-        return render(e, image, values, filter, strength, NEUTRAL_HSL);
+        return render(e, image, values, filter, strength, NEUTRAL_HSL, null);
     }
 
     private static int[] render(PhotoEngine e, Bitmap image, int[] values, int filter, int strength,
                                 int[] hsl) {
-        Bitmap out = e.render(image, values, filter, strength, hsl);
+        return render(e, image, values, filter, strength, hsl, null);
+    }
+
+    private static int[] render(PhotoEngine e, Bitmap image, int[] values, int filter, int strength,
+                                int[] hsl, byte[] lut) {
+        Bitmap out = e.render(image, values, filter, strength, hsl, lut);
         check(out != image && out.getConfig() == Bitmap.Config.ARGB_8888
                 && out.getWidth() == image.getWidth() && out.getHeight() == image.getHeight(),
                 "Expected independent ARGB_8888 output at source dimensions");
@@ -186,7 +192,17 @@ public final class EngineRegression {
         check(((bright>>16)&255) > ((base>>16)&255) + 10, "Red band luminance failed");
         check(delta(render(e,gray,NEUTRAL,0,0,redHue)[0], pixels(gray)[0]) <= 1,
                 "HSL tinted neutral grey");
-        return "warm/cool R-B, magenta/green (R+B)/2-G=" + Arrays.toString(shifts) + ", HSL bands ok";
+        // Curves: an inverted master curve reverses tone; a red-channel curve only shifts red.
+        int[] invert = Curves.identity();
+        invert[0] = 255; invert[1] = 191; invert[2] = 127; invert[3] = 63; invert[4] = 0;
+        int[] inverted = render(e, ramp(0, 255), NEUTRAL, 0, 0, NEUTRAL_HSL, Curves.lut(invert));
+        check((inverted[0] & 255) > (inverted[255] & 255) + 200, "Master curve did not reverse tone");
+        int[] redOnly = Curves.identity();
+        redOnly[5] = 0; redOnly[6] = 32; redOnly[7] = 64; redOnly[8] = 96; redOnly[9] = 128;
+        int middle = render(e, ramp(0, 255), NEUTRAL, 0, 0, NEUTRAL_HSL, Curves.lut(redOnly))[128];
+        check(((middle >> 16) & 255) < 100 && ((middle >> 8) & 255) > 100,
+                "Red channel curve leaked into other channels");
+        return "warm/cool R-B, magenta/green (R+B)/2-G=" + Arrays.toString(shifts) + ", HSL bands and curves ok";
     }
 
     private static String filters(PhotoEngine e) {
@@ -211,13 +227,16 @@ public final class EngineRegression {
         int[] original = pixels(image);
         int[] values = {4,13,-21,12,9,3,1,10,1,7,3,38,44,22,44,36,28};
         int[] hsl = {0,0,0, 18,-20,10, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0};
-        int[] full = render(e,image,values,2,37,hsl);
+        int[] curve = Curves.identity();
+        curve[1] = 52; curve[2] = 134; curve[3] = 208;
+        byte[] lut = Curves.lut(curve);
+        int[] full = render(e,image,values,2,37,hsl,lut);
         // Force real tile boundaries on a small, odd-sized image, without allocating a full camera frame.
         Field cap = PhotoEngine.class.getDeclaredField("maxEdge");
         cap.setAccessible(true);
         check(cap.getInt(e)>=w,"Cannot create single-pass reference on this GL device");
         cap.setInt(e,256);
-        int[] tiled = render(e,image,values,2,37,hsl);
+        int[] tiled = render(e,image,values,2,37,hsl,lut);
         int[] near = render(e,image,setting(14,1),0,0);
         int max = 0, orientation = 0;
         long sum = 0;

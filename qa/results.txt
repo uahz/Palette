@@ -1,3 +1,20 @@
+== 调色盘 1.2.0 本机执行（2026-12-21）==
+EditStateTest tests=11 failures=0 errors=0
+Android Lint: No issues found (0 errors, 0 warnings)
+glslangValidator: fragment shader (#version 100) 0 errors
+PASS 17 APK v2 and v3 signatures
+PASS 18 ZIP alignment
+PASS 19 cn.palette.studio / 调色盘 / adaptive icon
+PASS 20 minSdk 26 / targetSdk 37
+PASS 21 Storage through API 28 only, no Internet permission
+PASS 22 Exported EditorActivity with launcher and image share filters
+PASS 23 No debug/test flags, debug signer or stray key/build files
+PASS 24 Decoded sample JPEG 1122x1402
+APK SHA-256 BD422F3E5505F10F07843895505E9CA2A0015EB54C6770FBBE839A84AFE89E0C
+Signer certificate SHA-256 a21bd64f30dda6fd2fee597eb3a98e45224b0967c79d23e2a31974955ab87757 (same as 1.0.1-1.1.0)
+qa/engine/run.ps1: javac + D8 steps passed (device run not executed: no emulator-5586)
+qa/geometry/run.ps1: javac + D8 steps passed (device run not executed: no emulator-5586)
+
 == 调色盘 1.1.0 本机执行（2026-12-21）==
 EditStateTest tests=9 failures=0 errors=0
 Android Lint: No issues found (0 errors, 0 warnings)

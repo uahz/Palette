@@ -26,12 +26,12 @@ public final class PhotoEngine implements AutoCloseable {
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
     private EGLSurface surface = EGL14.EGL_NO_SURFACE;
     private EGLContext context = EGL14.EGL_NO_CONTEXT;
-    private final int[] textures = new int[2];
+    private final int[] textures = new int[3];
     private final FloatBuffer quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder())
             .asFloatBuffer().put(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private ByteBuffer pixels;
     private int program, maxEdge, outputW, outputH, inputW, inputH;
-    private int tone, levels, color, details, look, texCoords, frame, finish;
+    private int tone, levels, color, details, look, texCoords, frame, finish, curveLoc;
     private final int[] hslLoc = new int[8];
     private WeakReference<Bitmap> uploaded = new WeakReference<>(null);
     private int generation;
@@ -79,9 +79,12 @@ public final class PhotoEngine implements AutoCloseable {
         return Math.max(lo, Math.min(x, hi));
     }
 
-    public Bitmap render(Bitmap src, int[] values, int filterIndex, int strength, int[] hsl) {
+    public Bitmap render(Bitmap src, int[] values, int filterIndex, int strength, int[] hsl,
+                       byte[] curveLut) {
         if (values.length != 17) throw new IllegalArgumentException("Expected 17 adjustments");
         if (hsl != null && hsl.length != 24) throw new IllegalArgumentException("Expected 24 HSL controls");
+        boolean curves = curveLut != null;
+        if (curves && curveLut.length != 1024) throw new IllegalArgumentException("Expected 1024 LUT bytes");
         int filter = clamp(filterIndex, 0, 9);
         float mix = filter == 0 ? 0 : clamp(strength, 0, 100) * .01f;
         boolean changed = mix != 0;
@@ -96,7 +99,7 @@ public final class PhotoEngine implements AutoCloseable {
             band[i] = clamp(hsl[i], -100, 100) * .01f;
             bands |= band[i] != 0;
         }
-        if (!changed && !bands) {
+        if (!changed && !bands && !curves) {
             Bitmap copy = src.copy(Bitmap.Config.ARGB_8888, true);
             if (copy == null) throw new OutOfMemoryError("Could not copy photo");
             return copy;
@@ -113,10 +116,11 @@ public final class PhotoEngine implements AutoCloseable {
             int family = filter <= 0 ? 0 : filter <= 3 ? 1 : filter <= 6 ? 2 : filter - 4;
             int warmth = filter == 2 || filter == 5 ? 1 : filter == 3 || filter == 6 ? -1 : 0;
             glUniform3f(look, family, warmth, mix);
-            glUniform4f(finish, a[15], 0f, a[16], bands ? 1f : 0f);
+            glUniform4f(finish, a[15], curves ? 1f : 0f, a[16], bands ? 1f : 0f);
             if (bands) for (int i = 0; i < 8; i++) {
                 glUniform3f(hslLoc[i], band[i * 3], band[i * 3 + 1], band[i * 3 + 2]);
             }
+            if (curves) uploadCurve(curveLut);
             return renderTiles(src, w, h, (int) Math.ceil(radius * 6f) + 1);
         } catch (RuntimeException | OutOfMemoryError ex) {
             close(); // A later, smaller render can create a fresh context.
@@ -271,7 +275,7 @@ public final class PhotoEngine implements AutoCloseable {
         frame = glGetUniformLocation(program, "frame");
         finish = glGetUniformLocation(program, "finish");
         for (int i = 0; i < hslLoc.length; i++) hslLoc[i] = glGetUniformLocation(program, "hsl" + i);
-        glGenTextures(2, textures, 0);
+        glGenTextures(3, textures, 0);
         for (int tex : textures) {
             glBindTexture(GL_TEXTURE_2D, tex);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -279,8 +283,24 @@ public final class PhotoEngine implements AutoCloseable {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         }
+        // textures[2] is the 256x1 tone-curve lookup sampled on texture unit 1.
+        glBindTexture(GL_TEXTURE_2D, textures[2]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, null);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        curveLoc = glGetUniformLocation(program, "curveLut");
+        glUniform1i(curveLoc, 1);
+        glActiveTexture(GL_TEXTURE0);
         glGenFramebuffers(1, count, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, count[0]);
+    }
+
+    private void uploadCurve(byte[] lut) {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, textures[2]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                ByteBuffer.wrap(lut));
+        glActiveTexture(GL_TEXTURE0);
     }
 
     private static void checkEgl(boolean ok) {
@@ -327,7 +347,8 @@ public final class PhotoEngine implements AutoCloseable {
             uniform vec4 color;           // vibrance, warmth, tint, sharpness
             uniform vec4 details;         // definition, noise reduction, vignette, sample radius
             uniform vec3 look;            // filter family, warmth, strength
-            uniform vec4 finish;          // grain, unused, dehaze, HSL enabled
+            uniform vec4 finish;          // grain, curve enabled, dehaze, HSL enabled
+            uniform lowp sampler2D curveLut;
             uniform vec3 hsl0, hsl1, hsl2, hsl3, hsl4, hsl5, hsl6, hsl7; // band hue, saturation, luminance
 
             float luma(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
@@ -439,6 +460,12 @@ public final class PhotoEngine implements AutoCloseable {
                 return mix(c, clamp(f, .0, 1.), look.z);
             }
 
+            vec3 applyCurve(vec3 c) {
+                return vec3(texture2D(curveLut, vec2(c.r, .5)).r,
+                            texture2D(curveLut, vec2(c.g, .5)).g,
+                            texture2D(curveLut, vec2(c.b, .5)).b);
+            }
+
             vec3 applyDehaze(vec3 c) {
                 float d = finish.z;
                 float k = d * .18;
@@ -513,6 +540,7 @@ public final class PhotoEngine implements AutoCloseable {
                 if (finish.z > .0) c = applyDehaze(c);
                 c = applyTone(c);
                 c = applyColor(c);
+                if (finish.y > .5) c = applyCurve(c);
                 if (finish.w > .5) c = applyHsl(c);
                 c = applyFilter(c);
                 vec2 radial = ((gl_FragCoord.xy + frame.zw) * frame.xy) * 2. - 1.;

@@ -98,6 +98,9 @@ final class Presets {
         JSONArray hsl = new JSONArray();
         for (int v : s.hsl) hsl.put(v);
         o.put("hsl", hsl);
+        JSONArray curve = new JSONArray();
+        for (int v : s.curve) curve.put(v);
+        o.put("curve", curve);
         return o;
     }
 
@@ -118,6 +121,10 @@ final class Presets {
         JSONArray hsl = o.optJSONArray("hsl");
         if (hsl != null && hsl.length() == s.hsl.length) {
             for (int i = 0; i < s.hsl.length; i++) s.hsl[i] = clamp(hsl.optInt(i), -100, 100);
+        }
+        JSONArray curve = o.optJSONArray("curve");
+        if (curve != null && curve.length() == s.curve.length) {
+            for (int i = 0; i < s.curve.length; i++) s.curve[i] = clamp(curve.optInt(i), 0, 255);
         }
         return s;
     }

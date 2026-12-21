@@ -80,7 +80,7 @@ final class Ui {
     }
 
     static final int STYLES_TAB=20, EDIT_TAB=21, FILTERS_TAB=22, CROP_TAB=23,
-            ADD=24, UNDO=25, REDO=26, MAGIC=27, ROTATE=28, MIRROR=29, RESET=30, HSL_ICON=31;
+            ADD=24, UNDO=25, REDO=26, MAGIC=27, ROTATE=28, MIRROR=29, RESET=30, HSL_ICON=31, CURVE_ICON=32;
 
     /** Original 24-unit line icons. The slider controls use the same visual vocabulary as the tabs. */
     static final class Mark extends Drawable {
@@ -282,6 +282,12 @@ final class Ui {
                 case HSL_ICON -> {
                     c.drawCircle(12,12,8.2f,p);
                     dot(c,12,3.8f,2.2f); dot(c,19.1f,16.1f,2.2f); dot(c,4.9f,16.1f,2.2f);
+                }
+                case CURVE_ICON -> {
+                    path.rewind(); path.moveTo(3,19);
+                    path.cubicTo(9,19,8,5,21,5);
+                    c.drawPath(path,p);
+                    dot(c,3,19,1.9f); dot(c,21,5,1.9f);
                 }
             }
             c.restore();

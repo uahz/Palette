@@ -28,8 +28,8 @@ final class ControlPanel extends LinearLayout {
     private boolean compact, switching;
     private Bitmap[] thumbs;
     private ImageView[] thumbViews;
-    private int scrollX, hslBand;
-    private static final int HSL_TOOL=EditState.TOOLS.length;
+    private int scrollX, hslBand, curveChannel;
+    private static final int HSL_TOOL=EditState.TOOLS.length, CURVE_TOOL=HSL_TOOL+1;
 
     ControlPanel(EditorActivity a) {
         super(a);
@@ -156,6 +156,7 @@ final class ControlPanel extends LinearLayout {
     }
 
     private void adjustments() {
+        if(a.tool>=CURVE_TOOL) { curves(); return; }
         if(a.tool>=HSL_TOOL) { hsl(); return; }
         int index=a.tool;
         String name=EditState.TOOLS[index];
@@ -168,19 +169,19 @@ final class ControlPanel extends LinearLayout {
 
         startStrip(compact?77:93);
         boolean auto=Arrays.equals(s.values,a.automatic);
-        for(int i=-1;i<=HSL_TOOL;i++) {
+        for(int i=-1;i<=CURVE_TOOL;i++) {
             int id=i;
-            boolean sel=id==index, changed=i<0?auto:i<HSL_TOOL?s.values[i]!=0:hslChanged();
+            boolean sel=id==index, changed=i<0?auto:i<HSL_TOOL?s.values[i]!=0:i==HSL_TOOL?hslChanged():!Curves.isIdentity(s.curve);
             int tint=sel?Color.BLACK:changed?GOLD:WHITE;
             LinearLayout cell=box(a,true);
             ImageView icon=new ImageView(a);
-            icon.setImageDrawable(new Mark(a,i<0?MAGIC:i<HSL_TOOL?i:HSL_ICON,tint,24));
+            icon.setImageDrawable(new Mark(a,i<0?MAGIC:i<HSL_TOOL?i:i==HSL_TOOL?HSL_ICON:CURVE_ICON,tint,24));
             icon.setScaleType(ImageView.ScaleType.CENTER);
             GradientDrawable circle=round(a,sel?GOLD:PANEL,24);
             if(changed&&!sel)circle.setStroke(dp(a,1.2f),GOLD);
             icon.setBackground(circle);
             cell.addView(icon,size(a,42,42,0));
-            TextView title=label(a,id<0?"自动":i<HSL_TOOL?EditState.TOOLS[i]:"分色",11,sel||changed?GOLD:MUTED);
+            TextView title=label(a,id<0?"自动":i<HSL_TOOL?EditState.TOOLS[i]:i==HSL_TOOL?"分色":"曲线",11,sel||changed?GOLD:MUTED);
             title.setPadding(0,dp(a,4),0,0);
             cell.addView(title,size(a,MATCH,23,0));
             cell.setSelected(sel);
@@ -191,6 +192,10 @@ final class ControlPanel extends LinearLayout {
                 else if(id==HSL_TOOL) {
                     if(a.tool!=HSL_TOOL) {a.tool=HSL_TOOL;a.refresh(false);}
                     else a.mutate(()->Arrays.fill(s.hsl,0));
+                }
+                else if(id==CURVE_TOOL) {
+                    if(a.tool!=CURVE_TOOL) {a.tool=CURVE_TOOL;a.refresh(false);}
+                    else a.mutate(()->s.curve=Curves.identity());
                 }
                 else if(id!=a.tool) {a.tool=id;a.refresh(false);}
                 else a.mutate(()->s.values[id]=0);
@@ -264,6 +269,33 @@ final class ControlPanel extends LinearLayout {
         addView(row,size(a,MATCH,compact?38:44,0));
     }
 
+    private void curves() {
+        startStrip(compact?38:44);
+        for(int i=0;i<EditState.CURVE_CHANNELS.length;i++) {
+            int id=i;
+            boolean active=curveChannel==i;
+            TextView t=button(a,EditState.CURVE_CHANNELS[i],active?Color.BLACK:WHITE,()->{
+                if(curveChannel!=id){curveChannel=id;a.refresh(false);}
+            });
+            t.setTextSize(12);
+            press(t,active?GOLD:PANEL,16);
+            t.setPadding(dp(a,12),0,dp(a,12),0);
+            t.setSelected(active);
+            strip.addView(t,size(a,LayoutParams.WRAP_CONTENT,30,0));
+            if(active)reveal(t);
+        }
+        TextView clear=button(a,"重置",MUTED,()->a.mutate(()->{
+            int base=curveChannel*Curves.POINTS;
+            System.arraycopy(Curves.IDENTITY,0,s.curve,base,Curves.POINTS);
+        }));
+        clear.setTextSize(12);
+        press(clear,0xff2a2a2e,16);
+        clear.setPadding(dp(a,10),0,dp(a,10),0);
+        strip.addView(clear,size(a,LayoutParams.WRAP_CONTENT,30,0));
+        CurveView view=new CurveView(a,s,curveChannel);
+        view.setEditListener(a::begin,a::changing,a::commit);
+        addView(view,size(a,MATCH,0,1));
+    }
     private void openPresets() {
         List<Presets.Preset> list=a.presets.list();
         List<String> labels=new ArrayList<>();
@@ -393,7 +425,9 @@ final class ControlPanel extends LinearLayout {
             int index=i;
             boolean selected=s.aspect==index;
             TextView ratio=button(a,EditState.ASPECTS[i],selected?Color.BLACK:WHITE,()->{
-                if(a.original!=null)a.mutate(()->s.selectAspect(index,
+                if(a.original==null)return;
+                if(index==EditState.ASPECTS.length-1)customRatioDialog();
+                else a.mutate(()->s.selectAspect(index,
                         (float)a.original.getWidth()/a.original.getHeight()));
             });
             press(ratio,selected?GOLD:PANEL,18);
@@ -405,6 +439,41 @@ final class ControlPanel extends LinearLayout {
         }
     }
 
+    private void customRatioDialog() {
+        LinearLayout row=box(a,false);
+        row.setPadding(dp(a,24),dp(a,12),dp(a,24),dp(a,6));
+        EditText w=new EditText(a), h=new EditText(a);
+        w.setInputType(InputType.TYPE_CLASS_NUMBER);
+        h.setInputType(InputType.TYPE_CLASS_NUMBER);
+        w.setText("4"); h.setText("5");
+        w.setSelectAllOnFocus(true); h.setSelectAllOnFocus(true);
+        w.setGravity(Gravity.CENTER); h.setGravity(Gravity.CENTER);
+        row.addView(w,size(a,0,MATCH,1));
+        row.addView(label(a,":",18,WHITE),size(a,24,MATCH,0));
+        row.addView(h,size(a,0,MATCH,1));
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle("自定义宽高比").setView(row)
+                .setPositiveButton("确定",null).setNegativeButton("取消",null).create();
+        dialog.setOnShowListener(d->{
+            Button apply=dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+            apply.setOnClickListener(v->{
+                int rw=parseRatio(w), rh=parseRatio(h);
+                if(rw<1||rw>100||rh<1||rh>100) {
+                    w.setError("请输入 1 到 100 之间的整数");
+                    return;
+                }
+                float aspect=(float)a.original.getWidth()/a.original.getHeight();
+                float r=rw/(float)rh;
+                dialog.dismiss();
+                a.mutate(()->{s.customRatio=r;s.selectAspect(EditState.ASPECTS.length-1,aspect);});
+            });
+        });
+        dialog.show();
+    }
+
+    private static int parseRatio(EditText field) {
+        try { return Integer.parseInt(field.getText().toString().trim()); }
+        catch(RuntimeException e) { return 0; }
+    }
     private void exact(String name,int min,int value,IntConsumer setter) {
         EditText field=new EditText(a);
         field.setInputType(InputType.TYPE_CLASS_NUMBER|(min<0?InputType.TYPE_NUMBER_FLAG_SIGNED:0));

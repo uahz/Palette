@@ -21,11 +21,11 @@ if ((& $adb -s $Serial get-state) -ne 'device') { throw "Start the target emulat
 
 $work = Join-Path $root '.local-test\engine'
 $null = New-Item -ItemType Directory -Path $work -Force
-$source = Join-Path $root 'app\src\main\java\cn\palette\studio\PhotoEngine.java'
-& $javac "-J-Djava.io.tmpdir=$work" --release 17 -encoding UTF-8 -classpath $android -d $work $source "$PSScriptRoot\EngineRegression.java"
+$source = Join-Path $root 'app\src\main\java\cn\palette\studio'
+& $javac "-J-Djava.io.tmpdir=$work" --release 17 -encoding UTF-8 -classpath $android -d $work "$source\PhotoEngine.java" "$source\Curves.java" "$PSScriptRoot\EngineRegression.java"
 if ($LASTEXITCODE) { throw "Java compilation failed." }
 $jar = Join-Path $work 'engine.jar'
-& $java "-Djava.io.tmpdir=$work" -cp $d8 com.android.tools.r8.D8 --min-api 26 --lib $android --output $jar "$work\EngineRegression.class" "$work\cn\palette\studio\PhotoEngine.class"
+& $java "-Djava.io.tmpdir=$work" -cp $d8 com.android.tools.r8.D8 --min-api 26 --lib $android --output $jar "$work\EngineRegression.class" "$work\cn\palette\studio\PhotoEngine.class" "$work\cn\palette\studio\Curves.class"
 if ($LASTEXITCODE) { throw "DEX compilation failed." }
 
 $remote = '/data/local/tmp/palette-qa-engine-' + [guid]::NewGuid().ToString('N') + '.jar'

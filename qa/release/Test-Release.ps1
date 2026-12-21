@@ -7,7 +7,7 @@ param(
     [string]$JavaHome = $env:JAVA_HOME
 )
 $ErrorActionPreference = 'Stop'
-if (!$Apk) { $Apk = Join-Path $PSScriptRoot '..\..\app\build\outputs\apk\release\Palette-1.1.0.apk' }
+if (!$Apk) { $Apk = Join-Path $PSScriptRoot '..\..\app\build\outputs\apk\release\Palette-1.2.0.apk' }
 if (!$Sdk) { $Sdk = $env:ANDROID_SDK_ROOT }
 if (!$Sdk) { $Sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 $buildTools = Join-Path $Sdk 'build-tools\36.0.0'
