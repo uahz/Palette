@@ -6,6 +6,7 @@ import android.graphics.BitmapShader;
 import android.graphics.Shader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorSpace;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -52,7 +53,8 @@ public final class PhotoCanvas extends View {
         taps = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onDoubleTap(MotionEvent e) {
-                performClick();
+                stopCompare();
+                resetZoom();
                 return true;
             }
         });
@@ -125,9 +127,9 @@ public final class PhotoCanvas extends View {
         if ((state.turns & 3) == 0 && !state.mirror && r - l == w && b - t == h) {
             return bitmap;
         }
-        Bitmap output = Bitmap.createBitmap(r - l, b - t, Bitmap.Config.ARGB_8888);
+        Bitmap output = Bitmap.createBitmap(r - l, b - t, Bitmap.Config.ARGB_8888,
+                bitmap.hasAlpha(), ColorSpace.get(ColorSpace.Named.SRGB));
         output.setDensity(bitmap.getDensity());
-        output.setHasAlpha(bitmap.hasAlpha());
         Matrix matrix = new Matrix();
         place(matrix, bitmap, state, new RectF(-l, -t, w - l, h - t));
         new Canvas(output).drawBitmap(bitmap, matrix, null);
@@ -218,12 +220,7 @@ public final class PhotoCanvas extends View {
 
     @Override public boolean performClick() {
         super.performClick();
-        if (!cropping && original != null) {
-            stopCompare();
-            resetZoom();
-            return true;
-        }
-        return false;
+        return true;
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -274,6 +271,9 @@ public final class PhotoCanvas extends View {
                 }
                 break;
             case MotionEvent.ACTION_UP:
+                if (!dragged) performClick();
+                stopCompare();
+                break;
             case MotionEvent.ACTION_CANCEL:
                 stopCompare();
                 break;

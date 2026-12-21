@@ -2,6 +2,7 @@ package cn.palette.studio;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.ColorSpace;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
@@ -128,7 +129,8 @@ public final class PhotoEngine implements AutoCloseable {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mode);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mode);
 
-        Bitmap dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Bitmap dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888, true,
+                ColorSpace.get(ColorSpace.Named.SRGB));
         dst.setDensity(src.getDensity());
         Bitmap patch = null, result = null;
         boolean success = false;

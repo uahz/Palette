@@ -1,3 +1,20 @@
+== 调色盘 1.0.2 本机执行（2026-12-21）==
+EditStateTest tests=6 failures=0 errors=0
+Android Lint: No issues found (0 errors, 0 warnings)
+PASS 17 APK v2 and v3 signatures
+PASS 18 ZIP alignment
+PASS 19 cn.palette.studio / 调色盘 / adaptive icon
+PASS 20 minSdk 26 / targetSdk 37
+PASS 21 Storage through API 28 only, no Internet permission
+PASS 22 Exported EditorActivity with launcher and image share filters
+PASS 23 No debug/test flags, debug signer or stray key/build files
+PASS 24 Decoded sample JPEG 1122x1402
+APK SHA-256 17F87E850B12FB5C6F4E23B17BB8A069A77DFB80D1BC780004547710DA72E343
+Signer certificate SHA-256 a21bd64f30dda6fd2fee597eb3a98e45224b0967c79d23e2a31974955ab87757 (same as 1.0.1)
+qa/geometry/run.ps1: javac + D8 steps passed (device run not executed: no emulator-5586)
+qa/engine/run.ps1: javac + D8 steps passed (device run not executed: no emulator-5586)
+
+== 1.0.1 记录（1.0.2 未复跑：本机无模拟器镜像）==
 PASS 1  identity, separate copy, exact pixels=12467
 PASS 2  15 independent controls, peak changes=[38, 47, 36, 36, 52, 75, 39, 95, 41, 43, 28, 37, 23, 23, 151]
 PASS 3  monotone grayscale ramps=27 x 256

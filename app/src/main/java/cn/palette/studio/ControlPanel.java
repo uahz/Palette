@@ -1,5 +1,6 @@
 package cn.palette.studio;
 
+import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.*;
@@ -16,6 +17,7 @@ import java.util.function.IntSupplier;
 import static cn.palette.studio.Ui.*;
 
 /** Panel height stays fixed across modes to keep the photo in place. */
+@SuppressLint("ViewConstructor") // Built in code only; never inflated from XML.
 final class ControlPanel extends LinearLayout {
     private final EditorActivity a;
     private EditState s;
@@ -144,7 +146,7 @@ final class ControlPanel extends LinearLayout {
         int index=a.tool;
         String name=EditState.TOOLS[index];
         int min=index<11?-100:0;
-        TextView amount=button(a,name+"   "+signed(s.values[index]),GOLD,
+        TextView amount=button(a,a.getString(R.string.tool_amount,name,signed(s.values[index])),GOLD,
                 ()->exact(name,min,s.values[index],v->s.values[index]=v));
         amount.setTextSize(16);
         amount.setOnLongClickListener(v->{a.mutate(()->s.values[index]=0);return true;});
@@ -183,7 +185,7 @@ final class ControlPanel extends LinearLayout {
         }
         ScaleBar ruler=new ScaleBar(a,name,true,min,s.values[index],a::begin,v->{
             s.values[index]=v;
-            amount.setText(name+"   "+signed(v));
+            amount.setText(a.getString(R.string.tool_amount,name,signed(v)));
             a.changing();
         },()->{
             a.commit();

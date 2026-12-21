@@ -7,7 +7,7 @@ param(
     [string]$JavaHome = $env:JAVA_HOME
 )
 $ErrorActionPreference = 'Stop'
-if (!$Apk) { $Apk = Join-Path $PSScriptRoot '..\..\app\build\outputs\apk\release\Palette-1.0.1.apk' }
+if (!$Apk) { $Apk = Join-Path $PSScriptRoot '..\..\app\build\outputs\apk\release\Palette-1.0.2.apk' }
 if (!$Sdk) { $Sdk = $env:ANDROID_SDK_ROOT }
 if (!$Sdk) { $Sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 $buildTools = Join-Path $Sdk 'build-tools\36.0.0'
@@ -80,8 +80,8 @@ try {
         $badging.Contains("application-label:'$label'") -and
         $iconTree -match 'E: adaptive-icon ' -and $iconTree -match 'E: background ' -and
         $iconTree -match 'E: foreground ')
-    Confirm-Release 20 'minSdk 26 / targetSdk 36' (
-        $badging.Contains("sdkVersion:'26'") -and $badging.Contains("targetSdkVersion:'36'"))
+    Confirm-Release 20 'minSdk 26 / targetSdk 37' (
+        $badging.Contains("sdkVersion:'26'") -and $badging.Contains("targetSdkVersion:'37'"))
     # aapt includes the legacy read permission implied by write on Android 8 and 9.
     $permissions = @($badging -split '\r?\n' | Where-Object { $_ -match '^uses-permission' })
     $unexpected = @($permissions | Where-Object {

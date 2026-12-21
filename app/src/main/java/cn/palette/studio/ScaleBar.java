@@ -1,5 +1,6 @@
 package cn.palette.studio;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.*;
 import android.os.Bundle;
@@ -11,6 +12,7 @@ import java.util.function.IntConsumer;
 import static cn.palette.studio.Ui.*;
 
 /** Sliding scale for +/- adjustments, fixed track for percentage controls. */
+@SuppressLint("ViewConstructor") // Built in code only; never inflated from XML.
 final class ScaleBar extends View {
     private int value;
     private final String name;

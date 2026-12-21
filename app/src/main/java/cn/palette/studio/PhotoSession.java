@@ -73,8 +73,12 @@ final class PhotoSession {
                     quick = fast;
                     listener.loaded(uri,photo,auto);
                 });
-            } catch (IOException | RuntimeException | OutOfMemoryError exception) {
-                fail("无法打开照片，请换一张图片重试",exception,true);
+            } catch (IOException exception) {
+                boolean lowMemory = exception.getCause() instanceof OutOfMemoryError;
+                fail(lowMemory ? "内存不足，请选择尺寸较小的照片" : "无法打开照片，请换一张图片重试",
+                        exception, true);
+            } catch (RuntimeException | OutOfMemoryError exception) {
+                fail("无法打开照片，请换一张图片重试", exception, true);
             }
         });
     }
@@ -132,38 +136,58 @@ final class PhotoSession {
         });
     }
 
+    private static final long MIN_SAVE_PIXELS = 4_000_000L;
+
     void save(EditState state) {
         EditState snap = new EditState(state);
         Uri photo = source;
         worker.execute(() -> {
-            Bitmap sourceBitmap = null, result = null, output = null;
-            try {
-                long memory = Runtime.getRuntime().maxMemory();
-                long pixels = Math.min(24_000_000L, Math.max(4_000_000L, memory / 18));
-                sourceBitmap = PhotoIO.load(context,photo,8192,pixels);
-                boolean png = sourceBitmap.hasAlpha();
-                int[] values = snap.effective();
-                if ((snap.filter==0 || snap.filterStrength==0) && Arrays.equals(values,new int[15]))
-                    result = sourceBitmap;
-                else {
-                    result = engine.render(sourceBitmap, values, snap.filter, snap.filterStrength);
-                    sourceBitmap.recycle();
+            long memory = Runtime.getRuntime().maxMemory();
+            long pixels = Math.min(24_000_000L, Math.max(MIN_SAVE_PIXELS, memory / 18));
+            for (int attempt = 0; ; attempt++) {
+                Bitmap sourceBitmap = null, result = null, output = null;
+                try {
+                    sourceBitmap = PhotoIO.load(context, photo, 8192, pixels);
+                    boolean png = sourceBitmap.hasAlpha();
+                    int[] values = snap.effective();
+                    if ((snap.filter == 0 || snap.filterStrength == 0) && Arrays.equals(values, new int[15]))
+                        result = sourceBitmap;
+                    else {
+                        result = engine.render(sourceBitmap, values, snap.filter, snap.filterStrength);
+                        sourceBitmap.recycle();
+                    }
+                    output = PhotoCanvas.exportCrop(result, snap);
+                    if (output != result) result.recycle();
+                    Uri location = PhotoIO.save(context, output, png);
+                    int width = output.getWidth(), height = output.getHeight();
+                    ui.post(() -> { if (!closed) listener.saved(location, width, height, png); });
+                    return;
+                } catch (OutOfMemoryError out) {
+                    // Low-memory devices: retry at a smaller working size before giving up.
+                    if (attempt >= 2 || pixels <= MIN_SAVE_PIXELS) {
+                        fail("保存失败：内存不足，请关闭其他应用或换一张较小的照片", out, true);
+                        return;
+                    }
+                    pixels = Math.max(MIN_SAVE_PIXELS, pixels / 2);
+                } catch (IOException | RuntimeException ex) {
+                    if (ex.getCause() instanceof OutOfMemoryError) {
+                        if (attempt >= 2 || pixels <= MIN_SAVE_PIXELS) {
+                            fail("保存失败：内存不足，请关闭其他应用或换一张较小的照片", ex, true);
+                            return;
+                        }
+                        pixels = Math.max(MIN_SAVE_PIXELS, pixels / 2);
+                    } else {
+                        fail("保存失败，请检查可用空间和照片访问权限", ex, true);
+                        return;
+                    }
+                } finally {
+                    if (sourceBitmap != null && !sourceBitmap.isRecycled()) sourceBitmap.recycle();
+                    if (result != null && !result.isRecycled()) result.recycle();
+                    if (output != null && !output.isRecycled()) output.recycle();
                 }
-                output = PhotoCanvas.exportCrop(result,snap);
-                if (output != result) result.recycle();
-                Uri location = PhotoIO.save(context,output,png);
-                int width=output.getWidth(),height=output.getHeight();
-                ui.post(() -> { if (!closed) listener.saved(location,width,height,png); });
-            } catch (IOException | RuntimeException | OutOfMemoryError ex) {
-                fail("保存失败，请检查可用空间和照片访问权限",ex,true);
-            } finally {
-                if (sourceBitmap != null && !sourceBitmap.isRecycled()) sourceBitmap.recycle();
-                if (result != null && !result.isRecycled()) result.recycle();
-                if (output != null && !output.isRecycled()) output.recycle();
             }
         });
     }
-
     private void fail(String message, Throwable err, boolean blocking) {
         Log.e("Palette",message,err);
         ui.post(() -> { if (!closed) listener.error(message,blocking); });

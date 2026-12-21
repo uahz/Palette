@@ -1,6 +1,5 @@
 package cn.palette.studio;
 
-import android.annotation.TargetApi;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -9,13 +8,15 @@ import android.graphics.BitmapFactory;
 import android.graphics.ColorSpace;
 import android.graphics.ImageDecoder;
 import android.graphics.Matrix;
-import android.media.ExifInterface;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Size;
+
+import androidx.annotation.RequiresApi;
+import androidx.exifinterface.media.ExifInterface;
 
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -40,9 +41,12 @@ public final class PhotoIO {
             throws IOException {
         if (maxSide <= 0 || maxPixels <= 0) throw new IllegalArgumentException("图片尺寸无效");
         try {
-            Bitmap image = Build.VERSION.SDK_INT >= 28
-                    ? decode(context, uri, maxSide, maxPixels)
-                    : decodeLegacy(context, uri, maxSide, maxPixels);
+            Bitmap image;
+            if (Build.VERSION.SDK_INT >= 28) {
+                image = decode(context, uri, maxSide, maxPixels);
+            } else {
+                image = decodeLegacy(context, uri, maxSide, maxPixels);
+            }
             // Previews and exports use the same SDR pixels, including on HDR screens.
             if (Build.VERSION.SDK_INT >= 34 && image.hasGainmap()) image.setGainmap(null);
             if (image.getConfig() != Bitmap.Config.ARGB_8888) {
@@ -71,7 +75,7 @@ public final class PhotoIO {
                 Math.max(1, (int) Math.nextUp(height * scale)));
     }
 
-    @TargetApi(28)
+    @RequiresApi(Build.VERSION_CODES.P)
     private static Bitmap decode(Context context, Uri uri, int maxSide, long maxPixels)
             throws IOException {
         // ImageDecoder applies EXIF rotation and reflection during decoding.
@@ -157,18 +161,44 @@ public final class PhotoIO {
     public static Uri save(Context context, Bitmap bitmap, boolean preserveAlpha) throws IOException {
         String name = "Palette_" + new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US)
                 .format(new Date()) + (preserveAlpha ? ".png" : ".jpg");
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Some vendor ROMs ship a MediaStore that rejects or drops inserts. Try the primary
+            // volume, then the generic external collection, then a plain file in Pictures.
+            Throwable first = null;
+            try {
+                return savePending(context.getContentResolver(),
+                        MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                        bitmap, values(name, preserveAlpha));
+            } catch (IOException | RuntimeException e) {
+                first = e;
+            }
+            try {
+                return savePending(context.getContentResolver(),
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        bitmap, values(name, preserveAlpha));
+            } catch (IOException | RuntimeException e) {
+                if (first == null) first = e;
+            }
+            try {
+                return saveFile(context, bitmap, values(name, preserveAlpha), name);
+            } catch (IOException | RuntimeException e) {
+                if (first == null) first = e;
+            }
+            throw new IOException("无法写入相册，请检查存储权限和剩余空间", first);
+        }
+        try {
+            return saveLegacy(context, bitmap, values(name, preserveAlpha), name);
+        } catch (RuntimeException e) {
+            throw new IOException("无法写入相册，请检查存储权限和剩余空间", e);
+        }
+    }
+
+    private static ContentValues values(String name, boolean preserveAlpha) {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, preserveAlpha ? PNG : JPEG);
         values.put(MediaStore.Images.Media.DATE_TAKEN, System.currentTimeMillis());
-        try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                return savePending(context.getContentResolver(), bitmap, values);
-            }
-            return saveLegacy(context, bitmap, values, name);
-        } catch (RuntimeException e) {
-            throw new IOException("无法写入相册，请检查存储权限和剩余空间", e);
-        }
+        return values;
     }
 
     private static void encode(Bitmap bitmap, OutputStream stream, ContentValues values) throws IOException {
@@ -182,19 +212,19 @@ public final class PhotoIO {
         }
     }
 
-    @TargetApi(29)
-    private static Uri savePending(ContentResolver resolver, Bitmap bitmap, ContentValues values)
-            throws IOException {
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private static Uri savePending(ContentResolver resolver, Uri collection, Bitmap bitmap,
+                                   ContentValues values) throws IOException {
         values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + ALBUM);
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
-        Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        Uri uri = resolver.insert(collection, values);
         if (uri == null) throw new IOException("无法在相册中新建照片");
         boolean published = false;
         try {
             encode(bitmap, resolver.openOutputStream(uri, "w"), values);
-            values.clear();
-            values.put(MediaStore.Images.Media.IS_PENDING, 0);
-            if (resolver.update(uri, values, null, null) != 1) {
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Images.Media.IS_PENDING, 0);
+            if (resolver.update(uri, done, null, null) < 1) {
                 throw new IOException("无法将照片添加到相册");
             }
             published = true;
@@ -237,5 +267,31 @@ public final class PhotoIO {
             // The MediaStore URI already exists even if the scanner service is unavailable.
         }
         return uri;
+    }
+
+    /** Last resort for ROMs whose MediaStore rejects inserts: write into the public Pictures folder
+     * directly and let the media scanner index the file. */
+    @SuppressWarnings("deprecation")
+    private static Uri saveFile(Context context, Bitmap bitmap, ContentValues values, String name)
+            throws IOException {
+        File album = new File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_PICTURES), ALBUM);
+        if (!album.mkdirs() && !album.isDirectory()) throw new IOException("无法创建相册");
+        File file = new File(album, name);
+        if (!file.createNewFile()) throw new IOException("已存在同名照片，请重试");
+        boolean written = false;
+        try {
+            encode(bitmap, new FileOutputStream(file), values);
+            written = true;
+        } finally {
+            if (!written) file.delete();
+        }
+        try {
+            MediaScannerConnection.scanFile(context, new String[]{file.getAbsolutePath()},
+                    new String[]{values.getAsString(MediaStore.Images.Media.MIME_TYPE)}, null);
+        } catch (RuntimeException ignored) {
+            // The file is saved even if the scanner service is unavailable.
+        }
+        return Uri.fromFile(file);
     }
 }

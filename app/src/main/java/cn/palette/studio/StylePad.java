@@ -1,5 +1,6 @@
 package cn.palette.studio;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.*;
 import android.view.*;
@@ -7,6 +8,7 @@ import android.view.*;
 import static cn.palette.studio.Ui.dp;
 
 /** One finger changes tone vertically and color horizontally, in one undoable gesture. */
+@SuppressLint("ViewConstructor") // Built in code only; never inflated from XML.
 final class StylePad extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float d;

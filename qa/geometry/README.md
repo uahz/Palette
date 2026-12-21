@@ -1,6 +1,6 @@
 # 图片导入与裁剪检查
 
-在 Windows PowerShell 中进入 Palette 工程目录。准备好 JDK 17 或更新版本、Android SDK Platform 34、Build Tools 36.0.0、Platform Tools，以及已经启动的 Android 14 测试模拟器。可通过环境变量 `JAVA_HOME` 和 `ANDROID_HOME` 指定安装目录。
+在 Windows PowerShell 中进入 Palette 工程目录。准备好 JDK 17 或更新版本、Android SDK Platform 34、Build Tools 36.0.0、Platform Tools，以及已经启动的 Android 14 测试模拟器。可通过环境变量 `JAVA_HOME` 和 `ANDROID_HOME` 指定安装目录。脚本从 Gradle 缓存读取 `androidx.exifinterface` 与 `androidx.annotation` 的类文件，首次运行前请先执行一次 `.\gradlew.bat assembleDebug`。
 
 ```powershell
 .\qa\geometry\run.ps1 -Serial emulator-5586

@@ -36,7 +36,7 @@ try {
         & $keytool -genkeypair -storetype PKCS12 -keystore $ks -alias palette -keyalg RSA -keysize 3072 -validity 10950 -dname 'CN=Palette Studio, OU=Android' -storepass:env PALETTE_SIGN_PASS
         if ($LASTEXITCODE -ne 0) { throw 'Signing key generation failed' }
     }
-    $apk = 'app\build\outputs\apk\release\Palette-1.0.1.apk'
+    $apk = 'app\build\outputs\apk\release\Palette-1.0.2.apk'
     & "$buildTools\apksigner.bat" sign --ks $ks --ks-key-alias palette --ks-pass env:PALETTE_SIGN_PASS --v4-signing-enabled false --out $apk 'app\build\outputs\apk\release\app-release-unsigned.apk'
     if ($LASTEXITCODE -ne 0) { throw 'APK signing failed' }
     & "$buildTools\apksigner.bat" verify --verbose --print-certs $apk
