@@ -1,13 +1,14 @@
 package cn.palette.studio;
 
+import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
@@ -50,11 +51,41 @@ final class Ui {
         return bg;
     }
 
+    // The listener returns false, so the normal click path (and performClick) still runs.
+    @SuppressLint("ClickableViewAccessibility")
+    /** Liquid-glass pill background plus spring press feedback for every tappable control. */
     static void press(View v, int bg, float radius) {
-        Context c = v.getContext();
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x36bbbbbb),
-                round(c, bg, radius), round(c, Color.WHITE, radius)));
+        GlassDrawable glass = new GlassDrawable(v, radius);
+        if (bg != 0 && bg != PANEL && bg != 0xff2a2a2e) glass.setAccent(bg, bg == GOLD ? .30f : .22f);
+        v.setBackground(glass);
         v.setFocusable(true);
+        v.setOnTouchListener((view, e) -> {
+            if (!view.isEnabled()) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> spring(view, glass, true);
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> spring(view, glass, false);
+                default -> { }
+            }
+            return false;
+        });
+    }
+
+    private static void spring(View view, GlassDrawable glass, boolean down) {
+        float damping = down ? .62f : .56f, stiffness = down ? 520f : 400f;
+        ValueAnimator scale = ValueAnimator.ofFloat(view.getScaleX(), down ? .95f : 1f);
+        scale.setInterpolator(Springs.of(damping, stiffness));
+        scale.setDuration(Springs.duration(damping, stiffness));
+        scale.addUpdateListener(a -> {
+            float s = (float) a.getAnimatedValue();
+            view.setScaleX(s);
+            view.setScaleY(s);
+        });
+        scale.start();
+        ValueAnimator glow = ValueAnimator.ofFloat(glass.pressValue(), down ? 1f : 0f);
+        glow.setInterpolator(Springs.of(.8f, 400f));
+        glow.setDuration(Springs.duration(.8f, 400f));
+        glow.addUpdateListener(a -> glass.setPress((float) a.getAnimatedValue()));
+        glow.start();
     }
 
     static void enabled(View v, boolean on) {

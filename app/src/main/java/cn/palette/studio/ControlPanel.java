@@ -174,12 +174,13 @@ final class ControlPanel extends LinearLayout {
             boolean sel=id==index, changed=i<0?auto:i<HSL_TOOL?s.values[i]!=0:i==HSL_TOOL?hslChanged():!Curves.isIdentity(s.curve);
             int tint=sel?Color.BLACK:changed?GOLD:WHITE;
             LinearLayout cell=box(a,true);
+            GlassDrawable cellGlass=new GlassDrawable(cell,20);
+            if(sel)cellGlass.setAccent(GOLD,.34f);
+            else if(changed)cellGlass.setAccent(GOLD,.15f);
+            cell.setBackground(cellGlass);
             ImageView icon=new ImageView(a);
             icon.setImageDrawable(new Mark(a,i<0?MAGIC:i<HSL_TOOL?i:i==HSL_TOOL?HSL_ICON:CURVE_ICON,tint,24));
             icon.setScaleType(ImageView.ScaleType.CENTER);
-            GradientDrawable circle=round(a,sel?GOLD:PANEL,24);
-            if(changed&&!sel)circle.setStroke(dp(a,1.2f),GOLD);
-            icon.setBackground(circle);
             cell.addView(icon,size(a,42,42,0));
             TextView title=label(a,id<0?"自动":i<HSL_TOOL?EditState.TOOLS[i]:i==HSL_TOOL?"分色":"曲线",11,sel||changed?GOLD:MUTED);
             title.setPadding(0,dp(a,4),0,0);
@@ -376,6 +377,10 @@ final class ControlPanel extends LinearLayout {
         for(int i=0;i<thumbViews.length;i++) {
             int id=i;
             LinearLayout item=box(a,true);
+            boolean active=s.filter==id;
+            GlassDrawable itemGlass=new GlassDrawable(item,18);
+            if(active)itemGlass.setAccent(GOLD,.30f);
+            item.setBackground(itemGlass);
             ImageView thumb=new ImageView(a);
             thumbViews[i]=thumb;
             thumb.setImageBitmap(thumbs==null?a.original:thumbs[i]);
@@ -385,7 +390,6 @@ final class ControlPanel extends LinearLayout {
             int side=compact?58:68;
             FrameLayout frame=new FrameLayout(a);
             frame.addView(thumb,new FrameLayout.LayoutParams(dp(a,side),dp(a,side),Gravity.CENTER));
-            boolean active=s.filter==id;
             if(active) {
                 GradientDrawable ring=round(a,0,12);
                 ring.setStroke(dp(a,2),GOLD);

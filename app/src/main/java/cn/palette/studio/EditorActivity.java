@@ -34,6 +34,7 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
     private ControlPanel controls;
     private LinearLayout main, content, bar, header, tabs, lower;
     private FrameLayout root, blocker;
+    private AmbientBackdrop backdrop;
     private TextView busyText, save, change, reset, helper;
     private ImageView back, forward;
 
@@ -65,7 +66,9 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
 
     private void buildUi() {
         root=new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(0xff08090d);
+        backdrop=new AmbientBackdrop(this);
+        root.addView(backdrop,MATCH,MATCH);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             if(Build.VERSION.SDK_INT>=30) {
                 Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -94,6 +97,7 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         slot.addView(save,size(this,66,34,0));
         slot.setPadding(0,0,dp(this,5),0);
         header.addView(slot,size(this,84,MATCH,0));
+        header.setBackground(new GlassDrawable(header,Glass.R_CARD));
         main.addView(header,size(this,MATCH,52,0));
 
         content=box(this,true);
@@ -102,6 +106,7 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         photo.setEditListener(this::begin,()->{},this::commit);
         content.addView(photo,size(this,MATCH,0,1));
         lower=box(this,true);
+        lower.setBackground(new GlassDrawable(lower,Glass.R_SHEET));
         content.addView(lower);
         bar=box(this,false);
         bar.setPadding(dp(this,9),0,dp(this,9),0);
@@ -194,6 +199,7 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         updateBar();
         showPhoto();
         if(mode!=3)session.preview(state,false);
+        if(backdrop!=null)backdrop.show(preview!=null&&!preview.isRecycled()?preview:original);
     }
     void mutate(Runnable action) {
         begin();action.run();commit();refresh(false);
@@ -213,9 +219,21 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
             t.setSelected(mode==i); t.setTextColor(color);
             t.setCompoundDrawables(null,new Mark(this,STYLES_TAB+i,color,24),null,null);
             t.setPadding(0,dp(this,3),0,0);
+            Glass.accent(t,mode==i?GOLD:0,mode==i?.30f:0f);
+            if(switching && mode==i) pop(t);
+        }
+        if(switching && controls!=null) {
+            controls.setAlpha(0f);
+            controls.setTranslationY(dp(this,10));
+            controls.animate().alpha(1f).translationY(0f)
+                    .setInterpolator(Springs.of(.8f,320f)).setDuration(Springs.duration(.8f,320f)).start();
         }
         controls.bind(compact,switching);
         if(mode==2 && switching)session.thumbnails(state);
+    }
+    private void pop(View v) {
+        v.setScaleX(.92f); v.setScaleY(.92f);
+        Springs.animate(.92f,1f,.66f,420f,s->{v.setScaleX(s);v.setScaleY(s);});
     }
     private void showPhoto() {
         photo.show(original,preview,state,mode==3,source==null);
@@ -273,6 +291,7 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
     @Override public void loaded(Uri uri,Bitmap bitmap,int[] auto) {
         original=preview=bitmap;
         automatic=auto;
+        if(backdrop!=null)backdrop.show(bitmap);
         for(int i=0;i<4;i++)tabs.getChildAt(i).setEnabled(true);
         source=uri;
         undo.clear();redo.clear();

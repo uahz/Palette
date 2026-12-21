@@ -14,7 +14,10 @@ final class StylePad extends View {
     private final float d;
     private final Runnable begin, update, end;
     private final EditState edit;
-    private Shader spectrum;
+    private Shader spectrum, sheen;
+    private final RadialGradient knobShader = new RadialGradient(0, 0, 1f,
+            new int[]{0xffffffff, 0xffececf2, 0xffbcc0cd}, null, Shader.TileMode.CLAMP);
+    private final Matrix knobMatrix = new Matrix();
     private final RectF area = new RectF();
     private final Path mask = new Path();
 
@@ -41,6 +44,7 @@ final class StylePad extends View {
                 new int[]{0x57ffefdc,0x00504857,0x55445b98,0xc6121126},
                 new float[]{0,.41f,.68f,1},Shader.TileMode.CLAMP);
         spectrum = new ComposeShader(horizontal,vertical,PorterDuff.Mode.SRC_OVER);
+        sheen = new LinearGradient(0,0,0,h*.5f,0x38FFFFFF,0x00FFFFFF,Shader.TileMode.CLAMP);
     }
 
     private float pos(int value, int side) {
@@ -53,6 +57,15 @@ final class StylePad extends View {
         paint.setColor(Color.WHITE);
         c.drawPath(mask,paint);
         paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setShader(sheen);
+        c.drawPath(mask,paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.1f*d);
+        paint.setColor(0x8CFFFFFF);
+        c.drawRoundRect(area,16*d,16*d,paint);
+        paint.setStyle(Paint.Style.FILL);
         float x=pos(edit.color,getWidth()), y=pos(-edit.tone,getHeight());
         int nx=2*Math.max(1,Math.round((w-26*d)/(17*d)));
         int ny=2*Math.max(1,Math.round((h-26*d)/(17*d)));
@@ -69,14 +82,22 @@ final class StylePad extends View {
         paint.setStrokeWidth(.7f*d);
         c.drawLine(x,0,x,h,paint);
         c.drawLine(0,y,w,y,paint);
-        paint.setColor(0x88404048);
-        c.drawCircle(x,y,11*d,paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(2.5f*d);
-        paint.setColor(Color.WHITE);
-        c.drawCircle(x,y,9.5f*d,paint);
         paint.setStyle(Paint.Style.FILL);
-        c.drawCircle(x,y,2*d,paint);
+        paint.setColor(0x33FFFFFF);
+        c.drawCircle(x,y,16*d,paint);
+        knobMatrix.setScale(15*d,15*d);
+        knobMatrix.postTranslate(x-3*d,y-3.4f*d);
+        knobShader.setLocalMatrix(knobMatrix);
+        paint.setShader(knobShader);
+        c.drawCircle(x,y,10.5f*d,paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(1.2f*d);
+        paint.setColor(0xB3FFFFFF);
+        c.drawCircle(x,y,10.5f*d,paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x8C3A3A44);
+        c.drawCircle(x,y,2.1f*d,paint);
     }
 
     private int point(float xy, int side) {

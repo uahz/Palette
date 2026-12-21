@@ -18,6 +18,7 @@ final class CurveView extends View {
     private final float d;
     private int active = -1;
     private float grabOffset;
+    private final int[] location = new int[2];
     private Runnable begin, change, end;
 
     CurveView(Context c, EditState state, int channel) {
@@ -46,9 +47,13 @@ final class CurveView extends View {
     @Override protected void onDraw(Canvas c) {
         float s = size(), l = left(), t = top();
         if (s <= 0) return;
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xff151518);
-        c.drawRoundRect(l - 8 * d, t - 6 * d, l + s + 8 * d, t + s + 6 * d, 10 * d, 10 * d, paint);
+        getLocationInWindow(location);
+        Glass.draw(c, location[0], location[1], l - 8 * d, t - 6 * d, l + s + 8 * d, t + s + 6 * d,
+                13 * d, d, 0, 0f, 0f, 1f);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(.7f * d);
+        paint.setColor(0x33FFFFFF);
+        c.drawRoundRect(l, t, l + s, t + s, 5 * d, 5 * d, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(.6f * d);
         paint.setColor(0xff343438);
