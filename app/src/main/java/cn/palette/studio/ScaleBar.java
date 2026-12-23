@@ -42,28 +42,42 @@ final class ScaleBar extends View {
 
     @Override protected void onDraw(Canvas c) {
         float w=getWidth(), h=getHeight(), cx=w/2, cy=h/2;
+        p.setShader(null);
+        p.setAlpha(255);
+        p.setStyle(Paint.Style.FILL);
         p.setStrokeCap(Paint.Cap.ROUND);
         if (!ruler) {
             float span=100f-min;
             float x=10*d+(w-20*d)*(value-min)/span;
             float origin=10*d+(w-20*d)*(-min)/span;
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0x26FFFFFF);
-            c.drawRoundRect(10*d,cy-4*d,w-10*d,cy+4*d,4*d,4*d,p);
-            p.setColor(0xE6FFD04A);
-            if(x>origin) c.drawRoundRect(origin,cy-4*d,x,cy+4*d,4*d,4*d,p);
-            if(min<0) { p.setColor(0x77FFFFFF); c.drawCircle(origin,cy,1.9f*d,p); }
-            float r=9*d*(1f+.26f*knob);
-            p.setColor(0x2EFFFFFF);
-            c.drawCircle(x,cy,r*1.6f,p);
-            knobMatrix.setScale(r*1.7f,r*1.7f);
-            knobMatrix.postTranslate(x-r*.3f,cy-r*.36f);
+            p.setColor(0x30FFFFFF);
+            c.drawRoundRect(10*d,cy-3.6f*d,w-10*d,cy+3.6f*d,3.6f*d,3.6f*d,p);
+            p.setColor(0x40FFFFFF);
+            c.drawRoundRect(10*d,cy-3.6f*d,w-10*d,cy-2.1f*d,1.5f*d,1.5f*d,p);
+            float left=Math.min(x,origin), right=Math.max(x,origin);
+            if(right-left>.25f) {
+                p.setColor(0xF2FFD04A);
+                c.drawRoundRect(left,cy-3.8f*d,right,cy+3.8f*d,3.8f*d,3.8f*d,p);
+                p.setColor(0x55FFFFFF);
+                c.drawRoundRect(left,cy-3.2f*d,right,cy-1.8f*d,1.4f*d,1.4f*d,p);
+            }
+            if(min<0) {
+                p.setColor(0x8AFFFFFF);
+                c.drawCircle(origin,cy,1.7f*d,p);
+                p.setColor(0x55000000);
+                c.drawCircle(origin,cy,.75f*d,p);
+            }
+            float r=8.4f*d*(1f+.28f*knob);
+            p.setColor(0x3AFFFFFF);
+            c.drawCircle(x,cy,r*1.62f,p);
+            knobMatrix.setScale(r*1.8f,r*1.8f);
+            knobMatrix.postTranslate(x-r*.30f,cy-r*.36f);
             knobShader.setLocalMatrix(knobMatrix);
             p.setShader(knobShader);
             c.drawCircle(x,cy,r,p);
             p.setShader(null);
-            p.setColor(0xB3FFFFFF);
-            c.drawCircle(x-r*.28f,cy-r*.32f,r*.32f,p);
+            p.setColor(0x66FFFFFF);
+            c.drawCircle(x-r*.27f,cy-r*.31f,r*.29f,p);
             return;
         }
         for(int i=min;i<=100;i+=2) {
@@ -72,17 +86,24 @@ final class ScaleBar extends View {
             boolean major=i%10==0, origin=i==0;
             float len=d*(origin?12:major?9:5);
             boolean lit=(i<0&&i>=value)||(i>0&&i<=value);
-            p.setColor(lit?GOLD:origin?WHITE:major?0xffb5b5bf:0xff737379);
+            p.setShader(null);
             p.setAlpha((int)(255*Math.min(1,Math.min(x,w-x)/(36*d))));
+            p.setColor(lit?GOLD:origin?WHITE:major?0xffb5b5bf:0xff737379);
             p.setStrokeWidth((origin?2:1.2f)*d);
             c.drawLine(x,cy-len,x,cy+len,p);
             if(origin) c.drawCircle(x,cy+17*d,1.6f*d,p);
         }
-        p.setStrokeWidth(2.4f*d);
-        p.setColor(GOLD);
+        p.setAlpha(255);
+        p.setColor(0x30FFD04A);
+        p.setStrokeWidth(6.5f*d);
         c.drawLine(cx,cy-16*d,cx,cy+16*d,p);
+        p.setColor(GOLD);
+        p.setStrokeWidth(2.2f*d);
+        c.drawLine(cx,cy-16*d,cx,cy+16*d,p);
+        p.setColor(WHITE);
+        c.drawCircle(cx,cy-16*d,1.5f*d,p);
+        c.drawCircle(cx,cy+16*d,1.5f*d,p);
     }
-
     private void set(int n) {
         n=Math.min(100,Math.max(min,n));
         if(value==n)return;
@@ -118,6 +139,10 @@ final class ScaleBar extends View {
         knobAnim=Springs.animate(knob,target,.62f,420f,v->{knob=v;invalidate();});
     }
 
+    @Override protected void onDetachedFromWindow() {
+        if (knobAnim != null) knobAnim.cancel();
+        super.onDetachedFromWindow();
+    }
     @Override public boolean performClick() { super.performClick(); return true; }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo n) {
         super.onInitializeAccessibilityNodeInfo(n);

@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
@@ -32,10 +33,11 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
     private PhotoSession session;
     private PhotoCanvas photo;
     private ControlPanel controls;
-    private LinearLayout main, content, bar, header, tabs, lower;
-    private FrameLayout root, blocker;
+    private LinearLayout main, content, bar, header, lower;
+    private FrameLayout root, blocker, photoFrame;
     private AmbientBackdrop backdrop;
-    private TextView busyText, save, change, reset, helper;
+    private GlassTabBar tabs;
+    private TextView busyText, save, change, reset, helper, title;
     private ImageView back, forward;
 
     @Override protected void onCreate(Bundle saved) {
@@ -65,124 +67,169 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
     }
 
     private void buildUi() {
-        root=new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(0xff08090d);
-        backdrop=new AmbientBackdrop(this);
-        root.addView(backdrop,MATCH,MATCH);
-        root.setOnApplyWindowInsetsListener((v,insets)->{
-            if(Build.VERSION.SDK_INT>=30) {
-                Insets i=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                v.setPadding(i.left,i.top,i.right,i.bottom);
-            } else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+        backdrop = new AmbientBackdrop(this);
+        root.addView(backdrop, MATCH, MATCH);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+            } else {
+                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            }
             return insets;
         });
-        main=box(this,true);
-        root.addView(main,MATCH,MATCH);
-        header=box(this,false);
-        header.setPadding(dp(this,10),0,dp(this,10),0);
-        change=button(this,"选照片",WHITE,this::pick);
-        change.setCompoundDrawables(new Mark(this,ADD,WHITE,20),null,null,null);
-        change.setCompoundDrawablePadding(dp(this,5));
-        change.setPadding(dp(this,5),0,dp(this,4),0);
-        header.addView(change,size(this,84,42,0));
-        TextView title=label(this,"调色盘",18,WHITE);
-        title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        header.addView(title,size(this,0,MATCH,1));
-        LinearLayout slot=box(this,false);
-        slot.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        save=button(this,"保存",Color.BLACK,this::requestSave);
-        save.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        press(save,GOLD,18);
-        slot.addView(save,size(this,66,34,0));
-        slot.setPadding(0,0,dp(this,5),0);
-        header.addView(slot,size(this,84,MATCH,0));
-        header.setBackground(new GlassDrawable(header,Glass.R_CARD));
-        main.addView(header,size(this,MATCH,52,0));
 
-        content=box(this,true);
-        main.addView(content,size(this,MATCH,0,1));
-        photo=new PhotoCanvas(this);
-        photo.setEditListener(this::begin,()->{},this::commit);
-        content.addView(photo,size(this,MATCH,0,1));
-        lower=box(this,true);
-        lower.setBackground(new GlassDrawable(lower,Glass.R_SHEET));
+        main = box(this, true);
+        main.setGravity(Gravity.TOP);
+        root.addView(main, MATCH, MATCH);
+
+        header = box(this, false);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(this, 10), 0, dp(this, 10), 0);
+        change = button(this, "选照片", WHITE, this::pick);
+        change.setTextSize(14);
+        change.setCompoundDrawables(new Mark(this, ADD, WHITE, 18), null, null, null);
+        change.setCompoundDrawablePadding(dp(this, 4));
+        change.setPadding(dp(this, 4), 0, dp(this, 6), 0);
+        glassPress(change, Color.TRANSPARENT, Glass.R_PILL);
+        header.addView(change, size(this, 88, 42, 0));
+
+        title = label(this, "调色盘", 18, WHITE);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setShadowLayer(dp(this, 9), 0, dp(this, 1), 0xa6000000);
+        header.addView(title, size(this, 0, MATCH, 1));
+
+        LinearLayout slot = box(this, false);
+        slot.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        save = button(this, "保存", Color.BLACK, this::requestSave);
+        save.setTextSize(14);
+        save.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        glassPress(save, GOLD, Glass.R_PILL);
+        slot.addView(save, size(this, 68, 38, 0));
+        slot.setPadding(0, 0, dp(this, 4), 0);
+        header.addView(slot, size(this, 88, MATCH, 0));
+        main.addView(header, size(this, MATCH, 56, 0));
+
+        content = box(this, true);
+        main.addView(content, size(this, MATCH, 0, 1));
+
+        photoFrame = new FrameLayout(this);
+        GradientDrawable frame = round(this, 0xff06070a, 24);
+        frame.setStroke(dp(this, 1), 0x24FFFFFF);
+        photoFrame.setBackground(frame);
+        photoFrame.setClipToOutline(true);
+        photo = new PhotoCanvas(this);
+        photo.setBackgroundColor(Color.TRANSPARENT);
+        photo.setEditListener(this::begin, () -> { }, this::commit);
+        photoFrame.addView(photo, MATCH, MATCH);
+        content.addView(photoFrame);
+
+        lower = box(this, true);
+        lower.setGravity(Gravity.CENTER);
+        lower.setBackground(new GlassDrawable(lower, Glass.R_SHEET));
+        lower.setClipToOutline(true);
+        lower.setElevation(dp(this, 8));
         content.addView(lower);
-        bar=box(this,false);
-        bar.setPadding(dp(this,9),0,dp(this,9),0);
-        back=icon(this,UNDO,"撤销",()->history(undo,redo));
-        forward=icon(this,REDO,"重做",()->history(redo,undo));
-        bar.addView(back,size(this,42,MATCH,0));
-        bar.addView(forward,size(this,42,MATCH,0));
-        helper=label(this,"按住照片看原图",12,MUTED);
-        bar.addView(helper,size(this,0,MATCH,1));
-        reset=button(this,"还原",WHITE,()->{
-            mutate(()->state=new EditState());
-            if(mode==3)session.preview(state,false);
-            if(mode==2)session.thumbnails(state);
-        });
-        reset.setTextSize(14);
-        reset.setCompoundDrawables(new Mark(this,RESET,WHITE,17),null,null,null);
-        reset.setCompoundDrawablePadding(dp(this,3));
-        reset.setPadding(dp(this,19),0,dp(this,8),0);
-        bar.addView(reset,size(this,84,MATCH,0));
-        lower.addView(bar,size(this,MATCH,42,0));
 
-        controls=new ControlPanel(this);
-        lower.addView(controls,size(this,MATCH,200,0));
-        tabs=box(this,false);
-        lower.addView(tabs,size(this,MATCH,62,0));
-        String[] names={"风格","调整","滤镜","裁剪"};
-        for(int i=0;i<4;i++) {
-            final int index=i;
-            TextView tab=button(this,names[i],WHITE,()->{
-                if(mode!=index) {
-                    mode=index;
-                    refresh(true);
-                }
-            });
-            tab.setTextSize(12);
-            tab.setCompoundDrawablePadding(dp(this,4));
-            tab.setGravity(Gravity.CENTER);
-            tabs.addView(tab,size(this,0,50,1));
-        }
-        blocker=new FrameLayout(this);
+        bar = box(this, false);
+        bar.setPadding(dp(this, 8), 0, dp(this, 8), 0);
+        back = icon(this, UNDO, "撤销", () -> history(undo, redo));
+        forward = icon(this, REDO, "重做", () -> history(redo, undo));
+        bar.addView(back, size(this, 40, MATCH, 0));
+        bar.addView(forward, size(this, 40, MATCH, 0));
+        helper = label(this, "按住照片看原图", 11.5f, 0xffd0d0d5);
+        helper.setShadowLayer(dp(this, 4), 0, dp(this, 1), 0x99000000);
+        bar.addView(helper, size(this, 0, MATCH, 1));
+        reset = button(this, "还原", WHITE, () -> {
+            mutate(() -> state = new EditState());
+            if (mode == 3) session.preview(state, false);
+            if (mode == 2) session.thumbnails(state);
+        });
+        reset.setTextSize(13);
+        reset.setCompoundDrawables(new Mark(this, RESET, WHITE, 16), null, null, null);
+        reset.setCompoundDrawablePadding(dp(this, 3));
+        reset.setPadding(dp(this, 10), 0, dp(this, 8), 0);
+        press(reset, Color.TRANSPARENT, Glass.R_PILL);
+        bar.addView(reset, size(this, 82, MATCH, 0));
+        lower.addView(bar, size(this, MATCH, 46, 0));
+
+        controls = new ControlPanel(this);
+        lower.addView(controls, size(this, MATCH, 202, 0));
+
+        tabs = new GlassTabBar(this, index -> {
+            if (mode != index) {
+                mode = index;
+                refresh(true);
+            }
+        });
+        LinearLayout.LayoutParams tabSpacing = size(this, MATCH, 56, 0);
+        tabSpacing.setMargins(dp(this, 7), 0, dp(this, 7), dp(this, 5));
+        lower.addView(tabs, tabSpacing);
+        tabs.select(mode, false);
+
+        blocker = new FrameLayout(this);
         blocker.setClickable(true);
-        blocker.setBackgroundColor(0x71000000);
-        LinearLayout progress=box(this,true);
-        progress.setBackground(round(this,0xee202023,18));
-        progress.addView(new ProgressBar(this),size(this,32,32,0));
-        busyText=label(this,"",14,WHITE);
-        progress.addView(busyText,size(this,MATCH,38,0));
-        blocker.addView(progress,new FrameLayout.LayoutParams(dp(this,140),dp(this,106),Gravity.CENTER));
-        root.addView(blocker,MATCH,MATCH);
+        blocker.setBackgroundColor(0x59000000);
+        LinearLayout progress = box(this, true);
+        progress.setBackground(new GlassDrawable(progress, Glass.R_CARD));
+        progress.setPadding(dp(this, 10), dp(this, 10), dp(this, 10), 0);
+        progress.addView(new ProgressBar(this), size(this, 34, 34, 0));
+        busyText = label(this, "", 13.5f, WHITE);
+        progress.addView(busyText, size(this, MATCH, 36, 0));
+        blocker.addView(progress, new FrameLayout.LayoutParams(dp(this, 148), dp(this, 108), Gravity.CENTER));
+        root.addView(blocker, MATCH, MATCH);
+
         setContentView(root);
         resize(getResources().getConfiguration());
     }
 
     private void resize(Configuration conf) {
-        sideBySide=conf.screenWidthDp>conf.screenHeightDp &&
-                (conf.screenWidthDp>=560 || conf.screenHeightDp<435);
-        compact=sideBySide ? conf.screenHeightDp<435 : conf.screenHeightDp<735;
-        int panel=compact?170:202;
-        int th=compact?52:61, bh=compact?38:44;
-        int hh=compact?44:52;
-        header.setLayoutParams(size(this,MATCH,hh,0));
-        content.setOrientation(sideBySide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        photo.setLayoutParams(size(this,sideBySide?0:MATCH,sideBySide?MATCH:0,1));
-        lower.setLayoutParams(size(this,sideBySide?Math.max(245,Math.min(430,conf.screenWidthDp/2)):MATCH,
-                sideBySide?MATCH:panel+th+bh,0));
-        bar.setLayoutParams(size(this,MATCH,bh,0));
-        controls.setLayoutParams(size(this,MATCH,sideBySide?0:panel,sideBySide?1:0));
-        tabs.setLayoutParams(size(this,MATCH,th,0));
-        if(original!=null)refresh(true);
+        sideBySide = conf.screenWidthDp > conf.screenHeightDp &&
+                (conf.screenWidthDp >= 560 || conf.screenHeightDp < 435);
+        compact = sideBySide ? conf.screenHeightDp < 435 : conf.screenHeightDp < 735;
+        int panel = compact ? 170 : 202;
+        int th = compact ? 52 : 58, bh = compact ? 40 : 46;
+        int hh = compact ? 48 : 56;
+
+        header.setLayoutParams(size(this, MATCH, hh, 0));
+        content.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+
+        LinearLayout.LayoutParams photoLp;
+        if (sideBySide) {
+            photoLp = new LinearLayout.LayoutParams(0, MATCH, 1f);
+            photoLp.setMargins(dp(this, 8), dp(this, 6), dp(this, 4), dp(this, 8));
+        } else {
+            photoLp = new LinearLayout.LayoutParams(MATCH, 0, 1f);
+            photoLp.setMargins(dp(this, 8), dp(this, 6), dp(this, 8), dp(this, 6));
+        }
+        photoFrame.setLayoutParams(photoLp);
+
+        LinearLayout.LayoutParams lowerLp;
+        if (sideBySide) {
+            int sideWidth = Math.max(250, Math.min(440, conf.screenWidthDp / 2));
+            lowerLp = size(this, sideWidth, MATCH, 0);
+            lowerLp.setMargins(dp(this, 4), dp(this, 6), dp(this, 8), dp(this, 8));
+        } else {
+            lowerLp = size(this, MATCH, panel + th + bh + 5, 0);
+            lowerLp.setMargins(dp(this, 8), 0, dp(this, 8), dp(this, 6));
+        }
+        lower.setLayoutParams(lowerLp);
+
+        bar.setLayoutParams(size(this, MATCH, bh, 0));
+        controls.setLayoutParams(size(this, MATCH, sideBySide ? 0 : panel, sideBySide ? 1 : 0));
+        LinearLayout.LayoutParams tabLp = size(this, MATCH, th, 0);
+        tabLp.setMargins(dp(this, 7), 0, dp(this, 7), dp(this, 5));
+        tabs.setLayoutParams(tabLp);
+        if (original != null) refresh(true);
     }
 
     @Override public void onConfigurationChanged(Configuration conf) {
         super.onConfigurationChanged(conf);
         resize(conf);
     }
-
     void begin() {
         before=new EditState(state);
     }
@@ -199,7 +246,6 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         updateBar();
         showPhoto();
         if(mode!=3)session.preview(state,false);
-        if(backdrop!=null)backdrop.show(preview!=null&&!preview.isRecycled()?preview:original);
     }
     void mutate(Runnable action) {
         begin();action.run();commit();refresh(false);
@@ -213,27 +259,21 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
     void refresh(boolean switching) {
         updateBar();
         showPhoto();
-        for(int i=0;i<4;i++) {
-            TextView t=(TextView)tabs.getChildAt(i);
-            int color=mode==i?GOLD:MUTED;
-            t.setSelected(mode==i); t.setTextColor(color);
-            t.setCompoundDrawables(null,new Mark(this,STYLES_TAB+i,color,24),null,null);
-            t.setPadding(0,dp(this,3),0,0);
-            Glass.accent(t,mode==i?GOLD:0,mode==i?.30f:0f);
-            if(switching && mode==i) pop(t);
-        }
+        tabs.select(mode, switching);
         if(switching && controls!=null) {
-            controls.setAlpha(0f);
-            controls.setTranslationY(dp(this,10));
-            controls.animate().alpha(1f).translationY(0f)
-                    .setInterpolator(Springs.of(.8f,320f)).setDuration(Springs.duration(.8f,320f)).start();
+            controls.animate().cancel();
+            controls.setAlpha(.001f);
+            controls.setTranslationY(dp(this, 9));
+            controls.setScaleX(.992f);
+            controls.setScaleY(.992f);
+            controls.setPivotX(controls.getWidth() * .5f);
+            controls.setPivotY(controls.getHeight() * .5f);
+            controls.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                    .setInterpolator(Springs.of(.84f, 330f))
+                    .setDuration(Springs.duration(.84f, 330f)).start();
         }
-        controls.bind(compact,switching);
+        controls.bind(compact, switching);
         if(mode==2 && switching)session.thumbnails(state);
-    }
-    private void pop(View v) {
-        v.setScaleX(.92f); v.setScaleY(.92f);
-        Springs.animate(.92f,1f,.66f,420f,s->{v.setScaleX(s);v.setScaleY(s);});
     }
     private void showPhoto() {
         photo.show(original,preview,state,mode==3,source==null);
@@ -292,7 +332,7 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         original=preview=bitmap;
         automatic=auto;
         if(backdrop!=null)backdrop.show(bitmap);
-        for(int i=0;i<4;i++)tabs.getChildAt(i).setEnabled(true);
+        tabs.setAllEnabled(true);
         source=uri;
         undo.clear();redo.clear();
         state=restore==null?new EditState():restore;
@@ -304,9 +344,10 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         if(!state.equals(neutral))session.preview(state,false);
     }
 
-    @Override public void preview(Bitmap result) {
+    @Override public void preview(Bitmap result, boolean finalPass) {
         preview=result;
         showPhoto();
+        if(finalPass&&backdrop!=null)backdrop.show(result);
     }
     @Override public void thumbnails(Bitmap[] images) {controls.thumbnails(images);}
     private void requestSave() {
@@ -339,17 +380,21 @@ public final class EditorActivity extends Activity implements PhotoSession.Liste
         } else if(original==null) {
             updateBar();
             change.setEnabled(true);
-            for(int i=0;i<4;i++)tabs.getChildAt(i).setEnabled(false);
+            tabs.setAllEnabled(false);
             helper.setText("请选择照片");
         } else if(blocking)session.preview(state,false);
     }
     void message(String text) { Toast.makeText(this,text,Toast.LENGTH_SHORT).show(); }
     private void confirm(String title,String text,String button,Runnable action) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(text)
-            .setPositiveButton(button,(dialog,which)->action.run()).setNegativeButton("取消",null).show();
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setMessage(text)
+                .setPositiveButton(button, (d, which) -> action.run())
+                .setNegativeButton("取消", null).create();
+        dialog.show();
+        Ui.glassify(dialog);
     }
     private void leave() {
         if(busy){message("请等待处理完成");return;}
+        if(controls!=null && controls.leaveSubTool()) return;
         if(!state.equals(lastSaved)) {
             confirm("放弃未保存的修改？","退出后这些修改将丢失，原照片会保留。","放弃修改",this::finish);
         } else finish();

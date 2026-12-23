@@ -51,7 +51,9 @@ public final class EngineRegression {
             }
         }
         System.out.println("Engine checks " + passed + "/" + checks.size());
-        if (passed != checks.size()) System.exit(1);
+        check(pool.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS), "worker shutdown");
+        // Return the test result to app_process before ART unloads native libraries.
+        System.exit(passed == checks.size() ? 0 : 1);
     }
 
     private static void check(boolean condition, String message) {

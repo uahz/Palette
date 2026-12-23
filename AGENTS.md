@@ -37,6 +37,7 @@
 - 发布包检查：`.\qa\release\Test-Release.ps1`。
 - 引擎 / 几何 / 界面检查见 `qa\*\README.md`；界面检查需要专用模拟器 `PaletteTest`（`emulator-5586`），当前机器未安装 AVD 时跳过并如实说明。
 - 签名密钥位于 `%USERPROFILE%\.android\palette-studio\`，**不得进入仓库**；`output\` 已被 `.gitignore` 忽略。
+- **每次启动模拟器（MuMu / Android AVD / 其他模拟器）之前，必须先向用户申请授权；只有用户明确批准后才能启动。**
 
 ## 文档与语气
 

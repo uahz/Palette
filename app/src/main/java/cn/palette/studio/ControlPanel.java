@@ -28,7 +28,7 @@ final class ControlPanel extends LinearLayout {
     private boolean compact, switching;
     private Bitmap[] thumbs;
     private ImageView[] thumbViews;
-    private int scrollX, hslBand, curveChannel;
+    private int scrollX, hslBand, curveChannel, lastTool;
     private static final int HSL_TOOL=EditState.TOOLS.length, CURVE_TOOL=HSL_TOOL+1;
 
     ControlPanel(EditorActivity a) {
@@ -58,9 +58,9 @@ final class ControlPanel extends LinearLayout {
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setOverScrollMode(OVER_SCROLL_NEVER);
         scroll.setHorizontalFadingEdgeEnabled(true);
-        scroll.setFadingEdgeLength(dp(a,12));
+        scroll.setFadingEdgeLength(dp(a,14));
         scroll.setClipToPadding(false);
-        scroll.setPadding(dp(a,13),0,dp(a,13),0);
+        scroll.setPadding(dp(a,14),0,dp(a,14),0);
         strip=box(a,false);
         scroll.addView(strip,new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT,MATCH));
         addView(scroll,size(a,MATCH,height,0));
@@ -72,7 +72,7 @@ final class ControlPanel extends LinearLayout {
         boolean reenter=switching;
         parent.post(()->{
             if(parent!=scroll)return;
-            int target=item.getLeft()-(parent.getWidth()-item.getWidth())/2+dp(a,13);
+            int target=item.getLeft()-(parent.getWidth()-item.getWidth())/2+dp(a,14);
             if(reenter)parent.scrollTo(target,0);
             else {
                 parent.scrollTo(previous,0);
@@ -83,32 +83,32 @@ final class ControlPanel extends LinearLayout {
     }
 
     private void styles() {
-        startStrip(compact?38:44);
+        startStrip(compact?40:46);
         for(int i=0;i<EditState.STYLES.length;i++) {
             int id=i;
             boolean active=s.style==i;
             String name=EditState.STYLES[i];
-            TextView t=button(a,name,active?GOLD:WHITE,()->{
+            TextView t=button(a,name,active?Color.BLACK:WHITE,()->{
                 if (id!=s.style) a.mutate(()->s.style=id);
             });
             t.setTextSize(13);
-            press(t,active?0xff312b1e:0,18);
+            press(t,active?GOLD:Color.TRANSPARENT,Glass.R_PILL);
             GradientDrawable dot=round(a,EditState.COLORS[i],6);
             dot.setBounds(0,0,dp(a,10),dp(a,10));
             t.setCompoundDrawables(dot,null,null,null);
             t.setCompoundDrawablePadding(dp(a,6));
             t.setPadding(dp(a,10),0,dp(a,10),0);
             t.setSelected(active);
-            strip.addView(t,size(a,LayoutParams.WRAP_CONTENT,32,0));
+            strip.addView(t,spaced(a,LayoutParams.WRAP_CONTENT,32,0,3,0,3,0));
             if(active)reveal(t);
         }
         TextView presets=button(a,"预设…",MUTED,this::openPresets);
         presets.setTextSize(13);
         press(presets,0xff2a2a2e,18);
         presets.setPadding(dp(a,10),0,dp(a,10),0);
-        strip.addView(presets,size(a,LayoutParams.WRAP_CONTENT,32,0));
+        strip.addView(presets,spaced(a,LayoutParams.WRAP_CONTENT,32,0,3,0,3,0));
         LinearLayout padRow=box(a,false);
-        padRow.setPadding(dp(a,17),dp(a,3),dp(a,8),dp(a,3));
+        padRow.setPadding(dp(a,17),dp(a,4),dp(a,8),dp(a,4));
         LinearLayout numbers=box(a,true);
         TextView tone=axis(numbers,"色调",()->s.tone,v->s.tone=v);
         TextView color=axis(numbers,"色彩",()->s.color,v->s.color=v);
@@ -129,7 +129,7 @@ final class ControlPanel extends LinearLayout {
         press(col,0,14);
         col.setOnClickListener(v->exact(title,-100,get.getAsInt(),set));
         col.setOnLongClickListener(v->{a.mutate(()->set.accept(0));return true;});
-        parent.addView(col,size(a,MATCH,0,1));
+        parent.addView(col,spaced(a,MATCH,0,1,0,2,0,2));
         return t;
     }
 
@@ -159,34 +159,35 @@ final class ControlPanel extends LinearLayout {
         if(a.tool>=CURVE_TOOL) { curves(); return; }
         if(a.tool>=HSL_TOOL) { hsl(); return; }
         int index=a.tool;
+        lastTool=index;
         String name=EditState.TOOLS[index];
         int min=index<11?-100:0;
         TextView amount=button(a,a.getString(R.string.tool_amount,name,signed(s.values[index])),GOLD,
                 ()->exact(name,min,s.values[index],v->s.values[index]=v));
         amount.setTextSize(16);
         amount.setOnLongClickListener(v->{a.mutate(()->s.values[index]=0);return true;});
-        addView(amount,size(a,180,compact?38:44,0));
+        addView(amount,spaced(a,180,compact?36:42,0,0,2,0,3));
 
-        startStrip(compact?77:93);
+        startStrip(compact?78:94);
         boolean auto=Arrays.equals(s.values,a.automatic);
+        int cellHeight=compact?66:78, cellMargin=compact?5:7;
         for(int i=-1;i<=CURVE_TOOL;i++) {
             int id=i;
             boolean sel=id==index, changed=i<0?auto:i<HSL_TOOL?s.values[i]!=0:i==HSL_TOOL?hslChanged():!Curves.isIdentity(s.curve);
             int tint=sel?Color.BLACK:changed?GOLD:WHITE;
             LinearLayout cell=box(a,true);
-            GlassDrawable cellGlass=new GlassDrawable(cell,20);
-            if(sel)cellGlass.setAccent(GOLD,.34f);
-            else if(changed)cellGlass.setAccent(GOLD,.15f);
-            cell.setBackground(cellGlass);
+            press(cell,sel?GOLD:Color.TRANSPARENT,18);
+            if(changed&&!sel)Glass.accent(cell,GOLD,.14f);
             ImageView icon=new ImageView(a);
             icon.setImageDrawable(new Mark(a,i<0?MAGIC:i<HSL_TOOL?i:i==HSL_TOOL?HSL_ICON:CURVE_ICON,tint,24));
             icon.setScaleType(ImageView.ScaleType.CENTER);
-            cell.addView(icon,size(a,42,42,0));
-            TextView title=label(a,id<0?"自动":i<HSL_TOOL?EditState.TOOLS[i]:i==HSL_TOOL?"分色":"曲线",11,sel||changed?GOLD:MUTED);
-            title.setPadding(0,dp(a,4),0,0);
-            cell.addView(title,size(a,MATCH,23,0));
+            int iconSide=compact?38:42;
+            cell.addView(icon,size(a,iconSide,iconSide,0));
+            TextView title=label(a,id<0?"自动":i<HSL_TOOL?EditState.TOOLS[i]:i==HSL_TOOL?"分色":"曲线",
+                    compact?10.5f:11f,sel?Color.BLACK:changed?GOLD:0xffd4d4d8);
+            title.setPadding(0,dp(a,compact?2:4),0,0);
+            cell.addView(title,size(a,MATCH,compact?19:23,0));
             cell.setSelected(sel);
-            cell.setFocusable(true);
             cell.setOnClickListener(v->{
                 if(id<0)a.mutate(()->s.values=Arrays.equals(s.values,a.automatic)
                         ? new int[EditState.TOOLS.length] : a.automatic.clone());
@@ -204,7 +205,7 @@ final class ControlPanel extends LinearLayout {
             if(id>=0&&id<HSL_TOOL)cell.setOnLongClickListener(v->{
                 exact(EditState.TOOLS[id],id<11?-100:0,s.values[id],n->s.values[id]=n);return true;
             });
-            strip.addView(cell,size(a,i==8?69:60,MATCH,0));
+            strip.addView(cell,spaced(a,i==8?72:62,cellHeight,0,3,cellMargin,3,cellMargin));
             if(sel)reveal(cell);
         }
         ScaleBar ruler=new ScaleBar(a,name,true,min,s.values[index],a::begin,v->{
@@ -221,8 +222,24 @@ final class ControlPanel extends LinearLayout {
         addView(ruler,size(a,MATCH,0,1));
     }
 
+    /** Returns from 分色/曲线 to the normal adjustment list, preserving the previous tool. */
+    boolean leaveSubTool() {
+        if(a.mode!=1 || a.tool<HSL_TOOL) return false;
+        a.tool=lastTool;
+        a.refresh(false);
+        return true;
+    }
+
+    private TextView subBack() {
+        TextView back=button(a,"‹ 工具",WHITE,this::leaveSubTool);
+        back.setTextSize(12);
+        press(back,Color.TRANSPARENT,Glass.R_CHIP);
+        back.setPadding(dp(a,10),0,dp(a,10),0);
+        return back;
+    }
     private void hsl() {
-        startStrip(compact?38:44);
+        startStrip(compact?40:46);
+        strip.addView(subBack(),spaced(a,LayoutParams.WRAP_CONTENT,30,0,2,0,2,0));
         int[] colors={0xffff5a4d,0xffff9a3c,0xffffd84a,0xff5fcf6a,0xff3fd0c9,0xff4a9bff,0xff9a6bff,0xffff5cc0};
         for(int i=0;i<EditState.HSL_BANDS.length;i++) {
             int id=i;
@@ -231,14 +248,14 @@ final class ControlPanel extends LinearLayout {
                 if(hslBand!=id){hslBand=id;a.refresh(false);}
             });
             t.setTextSize(12);
-            press(t,active?GOLD:PANEL,16);
+            press(t,active?GOLD:Color.TRANSPARENT,16);
             GradientDrawable dot=round(a,colors[i],5);
             dot.setBounds(0,0,dp(a,10),dp(a,10));
             t.setCompoundDrawables(dot,null,null,null);
             t.setCompoundDrawablePadding(dp(a,5));
             t.setPadding(dp(a,9),0,dp(a,9),0);
             t.setSelected(active);
-            strip.addView(t,size(a,LayoutParams.WRAP_CONTENT,30,0));
+            strip.addView(t,spaced(a,LayoutParams.WRAP_CONTENT,30,0,3,0,3,0));
             if(active)reveal(t);
         }
         TextView clear=button(a,"清零",MUTED,()->a.mutate(()->{
@@ -247,7 +264,7 @@ final class ControlPanel extends LinearLayout {
         clear.setTextSize(12);
         press(clear,0xff2a2a2e,16);
         clear.setPadding(dp(a,9),0,dp(a,9),0);
-        strip.addView(clear,size(a,LayoutParams.WRAP_CONTENT,30,0));
+        strip.addView(clear,spaced(a,LayoutParams.WRAP_CONTENT,30,0,3,0,3,0));
         int base=hslBand*3;
         String[] names={"色相","饱和度","明度"};
         for(int k=0;k<3;k++) {
@@ -267,11 +284,12 @@ final class ControlPanel extends LinearLayout {
         row.addView(label(a,name,13,MUTED),size(a,48,MATCH,0));
         row.addView(slider,size(a,0,MATCH,1));
         row.addView(num,size(a,48,MATCH,0));
-        addView(row,size(a,MATCH,compact?38:44,0));
+        addView(row,spaced(a,MATCH,compact?38:44,0,6,1,6,1));
     }
 
     private void curves() {
-        startStrip(compact?38:44);
+        startStrip(compact?40:46);
+        strip.addView(subBack(),spaced(a,LayoutParams.WRAP_CONTENT,30,0,2,0,2,0));
         for(int i=0;i<EditState.CURVE_CHANNELS.length;i++) {
             int id=i;
             boolean active=curveChannel==i;
@@ -279,10 +297,10 @@ final class ControlPanel extends LinearLayout {
                 if(curveChannel!=id){curveChannel=id;a.refresh(false);}
             });
             t.setTextSize(12);
-            press(t,active?GOLD:PANEL,16);
+            press(t,active?GOLD:Color.TRANSPARENT,16);
             t.setPadding(dp(a,12),0,dp(a,12),0);
             t.setSelected(active);
-            strip.addView(t,size(a,LayoutParams.WRAP_CONTENT,30,0));
+            strip.addView(t,spaced(a,LayoutParams.WRAP_CONTENT,30,0,3,0,3,0));
             if(active)reveal(t);
         }
         TextView clear=button(a,"重置",MUTED,()->a.mutate(()->{
@@ -292,7 +310,7 @@ final class ControlPanel extends LinearLayout {
         clear.setTextSize(12);
         press(clear,0xff2a2a2e,16);
         clear.setPadding(dp(a,10),0,dp(a,10),0);
-        strip.addView(clear,size(a,LayoutParams.WRAP_CONTENT,30,0));
+        strip.addView(clear,spaced(a,LayoutParams.WRAP_CONTENT,30,0,3,0,3,0));
         CurveView view=new CurveView(a,s,curveChannel);
         view.setEditListener(a::begin,a::changing,a::commit);
         addView(view,size(a,MATCH,0,1));
@@ -306,7 +324,7 @@ final class ControlPanel extends LinearLayout {
         if(a.clipboard!=null) labels.add("粘贴参数");
         if(!list.isEmpty()) labels.add("删除预设…");
         String[] items=labels.toArray(new String[0]);
-        new AlertDialog.Builder(a).setTitle("预设与参数").setItems(items,(d,which)->{
+        AlertDialog dialog = new AlertDialog.Builder(a).setTitle("预设与参数").setItems(items,(d,which)->{
             if(which<list.size()) {
                 a.applyParams(list.get(which).state);
                 a.message("已套用预设「"+items[which]+"」");
@@ -321,7 +339,9 @@ final class ControlPanel extends LinearLayout {
                 a.applyParams(a.clipboard);
                 a.message("已粘贴参数");
             } else deletePresetDialog(list);
-        }).setNegativeButton("取消",null).show();
+        }).setNegativeButton("取消",null).create();
+        dialog.show();
+        Ui.glassify(dialog);
     }
 
     private void savePresetDialog() {
@@ -352,6 +372,7 @@ final class ControlPanel extends LinearLayout {
             });
         });
         dialog.show();
+        Ui.glassify(dialog);
         field.requestFocus();
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
     }
@@ -359,9 +380,11 @@ final class ControlPanel extends LinearLayout {
     private void deletePresetDialog(List<Presets.Preset> list) {
         String[] names=new String[list.size()];
         for(int i=0;i<names.length;i++) names[i]=list.get(i).name;
-        new AlertDialog.Builder(a).setTitle("删除预设").setItems(names,(d,which)->{
+        AlertDialog dialog = new AlertDialog.Builder(a).setTitle("删除预设").setItems(names,(d,which)->{
             if(a.presets.remove(which)) a.message("已删除预设「"+names[which]+"」");
-        }).setNegativeButton("取消",null).show();
+        }).setNegativeButton("取消",null).create();
+        dialog.show();
+        Ui.glassify(dialog);
     }
     void clearThumbnails(){thumbs=null;}
     void thumbnails(Bitmap[] images) {
@@ -371,16 +394,15 @@ final class ControlPanel extends LinearLayout {
     }
     private void filters() {
         TextView current=label(a,EditState.FILTERS[s.filter],15,WHITE);
-        addView(current,size(a,MATCH,0,1));
-        startStrip(compact?93:111);
+        addView(current,spaced(a,MATCH,compact?26:30,0,0,4,0,2));
+        startStrip(compact?92:106);
         thumbViews=new ImageView[EditState.FILTERS.length];
         for(int i=0;i<thumbViews.length;i++) {
             int id=i;
             LinearLayout item=box(a,true);
             boolean active=s.filter==id;
-            GlassDrawable itemGlass=new GlassDrawable(item,18);
-            if(active)itemGlass.setAccent(GOLD,.30f);
-            item.setBackground(itemGlass);
+            press(item,Color.TRANSPARENT,Glass.R_CHIP);
+            if(active)Glass.accent(item,GOLD,.14f);
             ImageView thumb=new ImageView(a);
             thumbViews[i]=thumb;
             thumb.setImageBitmap(thumbs==null?a.original:thumbs[i]);
@@ -392,17 +414,18 @@ final class ControlPanel extends LinearLayout {
             frame.addView(thumb,new FrameLayout.LayoutParams(dp(a,side),dp(a,side),Gravity.CENTER));
             if(active) {
                 GradientDrawable ring=round(a,0,12);
-                ring.setStroke(dp(a,2),GOLD);
+                ring.setStroke(dp(a,2.2f),GOLD);
                 frame.setBackground(ring);
             }
             item.addView(frame,size(a,side+8,side+8,0));
-            item.addView(label(a,EditState.FILTERS[id],12,active?GOLD:MUTED),size(a,MATCH,24,0));
+            item.addView(label(a,EditState.FILTERS[id],compact?11.5f:12f,
+                    active?GOLD:0xffd4d4d8),size(a,MATCH,compact?22:24,0));
             item.setSelected(active);
-            item.setFocusable(true);
             item.setOnClickListener(v->{
                 if(s.filter!=id)a.mutate(()->{s.filter=id;s.filterStrength=100;});
             });
-            strip.addView(item,size(a,side+16,MATCH,0));
+            int margin=compact?2:3;
+            strip.addView(item,spaced(a,side+18,side+8+(compact?22:24),0,3,margin,3,margin));
             if(active)reveal(item);
         }
         strength("强度",()->s.filterStrength,v->s.filterStrength=v,s.filter!=0);
@@ -420,10 +443,10 @@ final class ControlPanel extends LinearLayout {
             action.setTextSize(13);
             action.setPadding(0,dp(a,7),0,0);
             action.setCompoundDrawablePadding(dp(a,6));
-            row.addView(action,size(a,0,61,1));
+            row.addView(action,spaced(a,0,61,1,4,0,4,0));
         }
-        addView(row,size(a,MATCH,0,1));
-        addView(label(a,"裁剪比例",13,MUTED),size(a,MATCH,30,0));
+        addView(row,spaced(a,MATCH,0,1,0,2,0,2));
+        addView(label(a,"裁剪比例",13,MUTED),spaced(a,MATCH,28,0,0,2,0,0));
         startStrip(compact?55:68);
         for(int i=0;i<EditState.ASPECTS.length;i++){
             int index=i;
@@ -434,11 +457,9 @@ final class ControlPanel extends LinearLayout {
                 else a.mutate(()->s.selectAspect(index,
                         (float)a.original.getWidth()/a.original.getHeight()));
             });
-            press(ratio,selected?GOLD:PANEL,18);
+            press(ratio,selected?GOLD:Color.TRANSPARENT,18);
             ratio.setSelected(selected);
-            LayoutParams lp=size(a,55,36,0);
-            lp.setMargins(dp(a,4),0,dp(a,4),0);
-            strip.addView(ratio,lp);
+            strip.addView(ratio,spaced(a,55,36,0,4,0,4,0));
             if(selected)reveal(ratio);
         }
     }
@@ -472,6 +493,7 @@ final class ControlPanel extends LinearLayout {
             });
         });
         dialog.show();
+        Ui.glassify(dialog);
     }
 
     private static int parseRatio(EditText field) {
@@ -511,8 +533,9 @@ final class ControlPanel extends LinearLayout {
                 apply.performClick();return true;
             });
         });
+        dialog.show();
+        Ui.glassify(dialog);
         field.requestFocus();
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        dialog.show();
     }
 }

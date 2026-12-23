@@ -1,20 +1,25 @@
 package cn.palette.studio;
 
 import android.animation.ValueAnimator;
+import android.app.AlertDialog;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.*;
 
 final class Ui {
-    static final int GOLD = 0xffffd04a, WHITE = 0xfff6f6f7, MUTED = 0xffa7a7ad,
+    static final int GOLD = 0xffffd04a, WHITE = 0xfff6f6f7, MUTED = 0xffb8b8bf,
             PANEL = 0xff1c1c1e, LINE = 0xff454548;
     static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     static int dp(Context c, float v) { return Math.round(c.getResources().getDisplayMetrics().density * v); }
@@ -30,6 +35,13 @@ final class Ui {
 
     static LinearLayout.LayoutParams size(Context c, int w, int h, float weight) {
         return new LinearLayout.LayoutParams(w > 0 ? dp(c, w) : w, h > 0 ? dp(c, h) : h, weight);
+    }
+
+    static LinearLayout.LayoutParams spaced(Context c, int w, int h, float weight,
+                                             int left, int top, int right, int bottom) {
+        LinearLayout.LayoutParams lp = size(c, w, h, weight);
+        lp.setMargins(dp(c, left), dp(c, top), dp(c, right), dp(c, bottom));
+        return lp;
     }
 
     static TextView label(Context c, String s, float sp, int color) {
@@ -51,43 +63,79 @@ final class Ui {
         return bg;
     }
 
+    private static final class PressState {
+        ValueAnimator scaleAnim, glowAnim;
+        float touchX, touchY;
+    }
+
+    /** Smoked embedded surface plus spring press feedback for controls inside a glass sheet. */
+    static void press(View v, int bg, float radius) {
+        installPress(v, bg, radius, true);
+    }
+
+    /**
+     * Full optical liquid-glass background for floating chrome that sits directly over the
+     * ambient backdrop (top actions, the main sheet and modal progress).
+     */
+    static void glassPress(View v, int bg, float radius) {
+        installPress(v, bg, radius, false);
+    }
+
     // The listener returns false, so the normal click path (and performClick) still runs.
     @SuppressLint("ClickableViewAccessibility")
-    /** Liquid-glass pill background plus spring press feedback for every tappable control. */
-    static void press(View v, int bg, float radius) {
-        GlassDrawable glass = new GlassDrawable(v, radius);
-        if (bg != 0 && bg != PANEL && bg != 0xff2a2a2e) glass.setAccent(bg, bg == GOLD ? .30f : .22f);
+    private static void installPress(View v, int bg, float radius, boolean embedded) {
+        GlassDrawable glass = new GlassDrawable(v, radius, embedded);
+        float accent = bg == GOLD ? (embedded ? .94f : .82f) : .20f;
+        if (bg == GOLD || (bg != 0 && bg != PANEL && bg != 0xff2a2a2e)) {
+            glass.setAccent(bg, accent);
+        }
+        if (!embedded) glass.setStrength(.68f);
         v.setBackground(glass);
         v.setFocusable(true);
+        PressState state = new PressState();
         v.setOnTouchListener((view, e) -> {
             if (!view.isEnabled()) return false;
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN -> spring(view, glass, true);
-                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> spring(view, glass, false);
+                case MotionEvent.ACTION_DOWN -> {
+                    state.touchX = e.getX();
+                    state.touchY = e.getY();
+                    glass.setTouch(state.touchX, state.touchY);
+                    spring(view, glass, state, true);
+                }
+                case MotionEvent.ACTION_MOVE -> {
+                    state.touchX = e.getX();
+                    state.touchY = e.getY();
+                    glass.setTouch(state.touchX, state.touchY);
+                }
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> spring(view, glass, state, false);
                 default -> { }
             }
             return false;
         });
     }
 
-    private static void spring(View view, GlassDrawable glass, boolean down) {
-        float damping = down ? .62f : .56f, stiffness = down ? 520f : 400f;
-        ValueAnimator scale = ValueAnimator.ofFloat(view.getScaleX(), down ? .95f : 1f);
-        scale.setInterpolator(Springs.of(damping, stiffness));
-        scale.setDuration(Springs.duration(damping, stiffness));
+    private static void spring(View view, GlassDrawable glass, PressState state, boolean down) {
+        if (state.scaleAnim != null) state.scaleAnim.cancel();
+        if (state.glowAnim != null) state.glowAnim.cancel();
+        float scaleDamping = down ? .78f : .56f, scaleStiffness = down ? 620f : 360f;
+        ValueAnimator scale = ValueAnimator.ofFloat(view.getScaleX(), down ? .962f : 1f);
+        scale.setInterpolator(Springs.of(scaleDamping, scaleStiffness));
+        scale.setDuration(Springs.duration(scaleDamping, scaleStiffness));
         scale.addUpdateListener(a -> {
             float s = (float) a.getAnimatedValue();
             view.setScaleX(s);
             view.setScaleY(s);
         });
         scale.start();
+        state.scaleAnim = scale;
+        float glowDamping = down ? .80f : .70f, glowStiffness = down ? 480f : 360f;
         ValueAnimator glow = ValueAnimator.ofFloat(glass.pressValue(), down ? 1f : 0f);
-        glow.setInterpolator(Springs.of(.8f, 400f));
-        glow.setDuration(Springs.duration(.8f, 400f));
+        glow.setInterpolator(Springs.of(glowDamping, glowStiffness));
+        glow.setDuration(Springs.duration(glowDamping, glowStiffness));
         glow.addUpdateListener(a -> glass.setPress((float) a.getAnimatedValue()));
         glow.start();
+        state.glowAnim = glow;
     }
-
     static void enabled(View v, boolean on) {
         v.setEnabled(on);
         v.setAlpha(on ? 1 : .38f);
@@ -95,7 +143,7 @@ final class Ui {
 
     static TextView button(Context c, String title, int color, Runnable action) {
         TextView t = label(c, title, 15, color);
-        press(t, Color.TRANSPARENT, 18);
+        press(t, Color.TRANSPARENT, Glass.R_PILL);
         t.setOnClickListener(v -> action.run());
         return t;
     }
@@ -105,11 +153,45 @@ final class Ui {
         v.setImageDrawable(new Mark(c, id, WHITE, 23));
         v.setScaleType(ImageView.ScaleType.CENTER);
         v.setContentDescription(description);
-        press(v, 0, 24);
+        press(v, 0, Glass.R_PILL);
         v.setOnClickListener(view -> action.run());
         return v;
     }
 
+    /** Applies the app-wide frosted glass treatment to a system AlertDialog after show(). */
+    static void glassify(AlertDialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        Window window = dialog.getWindow();
+        Context c = dialog.getContext();
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xe3161921);
+        bg.setCornerRadius(dp(c, 28));
+        bg.setStroke(Math.max(1, dp(c, .7f)), 0x42ffffff);
+        window.setBackgroundDrawable(bg);
+        window.setDimAmount(.40f);
+        if (Build.VERSION.SDK_INT >= 31) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+            window.setBackgroundBlurRadius(dp(c, 30));
+        }
+        styleDialogButton(dialog, DialogInterface.BUTTON_POSITIVE, 1);
+        styleDialogButton(dialog, DialogInterface.BUTTON_NEGATIVE, 0);
+        styleDialogButton(dialog, DialogInterface.BUTTON_NEUTRAL, 2);
+    }
+
+    private static void styleDialogButton(AlertDialog dialog, int which, int style) {
+        Button button = dialog.getButton(which);
+        if (button == null) return;
+        button.setAllCaps(false);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setPadding(dp(dialog.getContext(), 14), dp(dialog.getContext(), 8),
+                dp(dialog.getContext(), 14), dp(dialog.getContext(), 8));
+        press(button, style == 1 ? GOLD : Color.TRANSPARENT, Glass.R_CHIP);
+        if (style == 1) button.setTextColor(Color.BLACK);
+        else if (style == 2) button.setTextColor(GOLD);
+        else button.setTextColor(WHITE);
+    }
     static final int STYLES_TAB=20, EDIT_TAB=21, FILTERS_TAB=22, CROP_TAB=23,
             ADD=24, UNDO=25, REDO=26, MAGIC=27, ROTATE=28, MIRROR=29, RESET=30, HSL_ICON=31, CURVE_ICON=32;
 
@@ -118,7 +200,13 @@ final class Ui {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final int id, side;
-        private final int tint;
+        private int tint;
+        void tint(int color) {
+            if (tint == color) return;
+            tint = color;
+            p.setColor(tint);
+            invalidateSelf();
+        }
         Mark(Context c, int id, int color, int width) {
             this.id = id;
             this.side = dp(c, width);

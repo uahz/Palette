@@ -347,8 +347,11 @@ public final class GeometryChecks {
                 }
             }
         } finally {
-            pool.shutdownNow();
+            pool.shutdown();
+            check(pool.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS), "worker shutdown");
         }
-        if (failed!=0) System.exit(1);
+        // Exit from the managed entry point while ART is still attached. On some
+        // app_process builds a normal return tears down JNI ahead of native cleanup.
+        System.exit(failed == 0 ? 0 : 1);
     }
 }

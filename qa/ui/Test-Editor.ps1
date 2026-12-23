@@ -2,7 +2,7 @@
 # Android 14 AOSP, PaletteTest, 720x1600, density 320. Never select a physical device.
 [CmdletBinding()]
 param(
-    [string]$Apk = (Join-Path $PSScriptRoot '../../app/build/outputs/apk/release/Palette-2.0.0.apk')
+    [string]$Apk = (Join-Path $PSScriptRoot '../../app/build/outputs/apk/release/Palette-2.0.1.apk')
 )
 $ErrorActionPreference = 'Stop'
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }

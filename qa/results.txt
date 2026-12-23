@@ -1,3 +1,23 @@
+== 调色盘 2.0.1 本机执行（2026-12-23）==
+EditStateTest tests=11 failures=0 errors=0
+Android Lint: No issues found (0 errors, 0 warnings)
+PASS 17 APK v2 and v3 signatures
+PASS 18 ZIP alignment
+PASS 19 cn.palette.studio / 调色盘 / adaptive icon
+PASS 20 minSdk 26 / targetSdk 37
+PASS 21 Storage through API 28 only, no Internet permission
+PASS 22 Exported EditorActivity with launcher and image share filters
+PASS 23 No debug/test flags, debug signer or stray key/build files
+PASS 24 Decoded sample JPEG 1122x1402
+APK SHA-256 054BAFCBC32F6BCE52AA9A685E05082A4E012AC7B3BAE4AD0207DEBE9ADD991B
+Signer certificate SHA-256 a21bd64f30dda6fd2fee597eb3a98e45224b0967c79d23e2a31974955ab87757 (same as 1.0.1-2.0.0)
+MuMu PaletteTest API 35:
+PASS 1-8 Engine checks 8/8 (identity, 17 controls, mono ramps, color axes/HSL/curves, filters, tiles, alpha, auto)
+PASS 9-16 Geometry checks 8/8 (size budget, extreme ratios, EXIF, free crop, aspect switches, rotate/mirror, round trips, source preservation)
+UI: 风格/调整/分色/曲线/滤镜/裁剪、弹窗、保存、横竖屏与两种密度已实机检查
+Text bounds overlap scan: 0 overlaps across 19 UI dumps
+NOTE: release APK not reinstalled after emulator powered off; interface checks used same-source Debug APK. Physical device and iOS 27 1:1 comparison not performed.
+
 == 调色盘 2.0.0 本机执行（2026-12-21）==
 EditStateTest tests=11 failures=0 errors=0
 Android Lint: No issues found (0 errors, 0 warnings)

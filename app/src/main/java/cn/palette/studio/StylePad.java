@@ -1,5 +1,6 @@
 package cn.palette.studio;
 
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.*;
@@ -20,6 +21,8 @@ final class StylePad extends View {
     private final Matrix knobMatrix = new Matrix();
     private final RectF area = new RectF();
     private final Path mask = new Path();
+    private float press;
+    private ValueAnimator pressAnim;
 
     StylePad(Context context, EditState state, Runnable begin, Runnable update, Runnable end) {
         super(context);
@@ -84,17 +87,18 @@ final class StylePad extends View {
         c.drawLine(0,y,w,y,paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0x33FFFFFF);
-        c.drawCircle(x,y,16*d,paint);
-        knobMatrix.setScale(15*d,15*d);
+        c.drawCircle(x,y,16*d*(1f+.22f*press),paint);
+        float kr=1f+.16f*press;
+        knobMatrix.setScale(15*d*kr,15*d*kr);
         knobMatrix.postTranslate(x-3*d,y-3.4f*d);
         knobShader.setLocalMatrix(knobMatrix);
         paint.setShader(knobShader);
-        c.drawCircle(x,y,10.5f*d,paint);
+        c.drawCircle(x,y,10.5f*d*kr,paint);
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.2f*d);
         paint.setColor(0xB3FFFFFF);
-        c.drawCircle(x,y,10.5f*d,paint);
+        c.drawCircle(x,y,10.5f*d*kr,paint);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0x8C3A3A44);
         c.drawCircle(x,y,2.1f*d,paint);
@@ -110,8 +114,9 @@ final class StylePad extends View {
             case MotionEvent.ACTION_DOWN -> {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 begin.run();
+                animatePress(1f);
             }
-            case MotionEvent.ACTION_CANCEL -> { end.run(); return true; }
+            case MotionEvent.ACTION_CANCEL -> { end.run(); animatePress(0f); return true; }
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_MOVE -> {}
             default -> { return true; }
         }
@@ -123,9 +128,18 @@ final class StylePad extends View {
             invalidate(); update.run();
         }
         if(e.getActionMasked()==MotionEvent.ACTION_UP) {
-            end.run(); performClick();
+            end.run(); animatePress(0f); performClick();
         }
         return true;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (pressAnim != null) pressAnim.cancel();
+        super.onDetachedFromWindow();
+    }
+    private void animatePress(float target) {
+        if(pressAnim!=null)pressAnim.cancel();
+        pressAnim=Springs.animate(press,target,.74f,390f,v->{press=v;invalidate();});
     }
 
     @Override public boolean performClick() { super.performClick(); return true; }

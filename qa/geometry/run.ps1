@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidatePattern('^emulator-[0-9]+$')]
+    [ValidatePattern('^(emulator-[0-9]+|127\.0\.0\.1:16512)$')]
     [string]$Serial = 'emulator-5586'
 )
 $ErrorActionPreference = 'Stop'
@@ -38,7 +38,8 @@ function Get-AndroidxJar([string]$Path) {
 }
 $exifJar = Get-AndroidxJar 'androidx.exifinterface\exifinterface'
 $annotationJar = Get-AndroidxJar 'androidx.annotation'
-$classpath = @("$api\android.jar", $mock, $exifJar, $annotationJar) -join ';'
+$kotlinJar = Get-AndroidxJar 'org.jetbrains.kotlin\kotlin-stdlib'
+$classpath = @("$api\android.jar", $mock, $exifJar, $annotationJar, $kotlinJar) -join ';'
 
 & "$env:JAVA_HOME\bin\javac.exe" --release 17 -cp $classpath -encoding UTF-8 -d $classes `
     "$source\EditState.java" "$source\Curves.java" "$source\PhotoCanvas.java" "$source\PhotoIO.java" "$PSScriptRoot\GeometryChecks.java"

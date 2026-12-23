@@ -2,7 +2,7 @@
 
 在安卓手机上给照片调色。拖动二维面板调整明暗和色彩，再用 17 项手动工具、8 色相分色与曲线精修。无需登录，照片在本机处理，保存时另存副本。
 
-**[下载 Android 安装包 · v2.0.0](https://github.com/uahz/Palette/releases/download/v2.0.0/Palette-2.0.0.apk)**　[版本说明和校验文件](https://github.com/uahz/Palette/releases/tag/v2.0.0)　[测试记录](QA.md)　[版本更新计划表](ROADMAP.md)
+**[下载 Android 安装包 · v2.0.1](https://github.com/uahz/Palette/releases/download/v2.0.1/Palette-2.0.1.apk)**　[版本说明和校验文件](https://github.com/uahz/Palette/releases/tag/v2.0.1)　[测试记录](QA.md)　[版本更新计划表](ROADMAP.md)
 
 <p align="center">
   <img src="docs/screenshots/styles.webp" width="24%" alt="风格与二维调色面板">
@@ -11,13 +11,13 @@
   <img src="docs/screenshots/crop.webp" width="24%" alt="正方形裁剪和九宫格">
 </p>
 
-界面交互参考 iPhone「照片」和「摄影风格」。渲染算法在 Android 上独立实现，相同参数的成片可能与 iPhone 有差异。截图来自 Android 14 模拟器，内置旅行样片由 AI 生成。
+界面交互参考 iPhone「照片」和「摄影风格」。渲染算法在 Android 上独立实现，相同参数的成片可能与 iPhone 有差异。截图来自 MuMu Android 15 模拟器（API 35），内置旅行样片由 AI 生成。
 
-2.0.0 起界面采用全局液态玻璃：整屏铺一层由当前照片生成的模糊环境层，所有按钮、胶囊、滑块、面板和页签都用同一套玻璃材质绘制（边缘折射环、清透中心、染色渐变、斜向高光、渐变描边、内棱线与顶部镜面线）；交互使用弹簧动效——按压缩放回弹、页签选中弹跳、面板切换滑入、滑块旋钮放大。
+2.0.0 起界面引入全局液态玻璃，2.0.1 重做了材质层级与布局：照片生成的低饱和环境层作为统一采样源；Android 13（API 33）及以上的悬浮面板与顶部操作使用 AGSL 边缘折射、窄色散和方向高光，Android 8–12 使用同一套分层玻璃的 Canvas 近似实现；面板内部控件使用克制的烟熏或金色内嵌表面，避免玻璃叠玻璃与文字被背景染色；选中项保持高对比，按压带局部光晕与弹簧回弹，页签使用可伸缩的滑动指示器。
 
 ## 在手机上使用
 
-在 Android 8.0 及以上设备下载并打开 `Palette-2.0.0.apk`。启动后可以先用示例照片试调，也可以点左上角「选照片」，或从相册将一张照片分享给「调色盘」。
+在 Android 8.0 及以上设备下载并打开 `Palette-2.0.1.apk`。启动后可以先用示例照片试调，也可以点左上角「选照片」，或从相册将一张照片分享给「调色盘」。
 
 1. **风格**。横滑预设列表选择标准、玫瑰金、琥珀、静谧等 13 种风格。圆点向右增加色彩，向左降低色彩，往上提亮，往下加深。下方的强度控制这组风格参数。点击面板右边的数值能输入整数，长按可归零。
 2. **调整**。横滑工具列表选择参数，左右拖动刻度尺，或点击顶部黄色数值输入。再次点击当前工具归零。点魔棒可根据照片直方图自动设置整组手动参数。可以撤销这次操作。手动工具共 17 项，包括新增的「颗粒」与「去雾」；工具列表最右侧的「分色」打开 HSL 分色面板，可选红、橙、黄、绿、青、蓝、紫、洋红 8 个色相通道，分别调整色相、饱和度与明度，每个通道可用「清零」单独归零。再往右的「曲线」打开曲线面板，可切换 RGB、红、绿、蓝通道并上下拖动 5 个控制点，「重置」还原当前通道。
@@ -53,7 +53,7 @@
 .\qa\release\Test-Release.ps1
 ```
 
-首次构建需要本机已安装对应 Android SDK，并可以获取 Gradle 和构建依赖。在依赖都已缓存的机器上，签名构建可运行 `.\build-release.ps1 -Offline`。设置 `JAVA_HOME` 和 `ANDROID_HOME` 可指定本地 JDK 和 SDK。脚本会在 `app/build/outputs/apk/release/Palette-2.0.0.apk` 生成签名包。Android Studio 的调试签名和本发布签名不同。
+首次构建需要本机已安装对应 Android SDK，并可以获取 Gradle 和构建依赖。在依赖都已缓存的机器上，签名构建可运行 `.\build-release.ps1 -Offline`。设置 `JAVA_HOME` 和 `ANDROID_HOME` 可指定本地 JDK 和 SDK。脚本会在 `app/build/outputs/apk/release/Palette-2.0.1.apk` 生成签名包。Android Studio 的调试签名和本发布签名不同。
 
 首次运行发布脚本会在 `%USERPROFILE%\.android\palette-studio\` 创建专用签名密钥，并用 Windows 当前用户的凭据保护密码文件。请单独安全备份签名密钥和密码。仓库不含发布私钥。使用新密钥生成的安装包无法直接覆盖已安装的 GitHub 发布版。
 
@@ -61,7 +61,7 @@
 
 - `EditState.java` 管理预设、手动参数叠加、构图和快照。`Presets.java` 负责自定义预设的本地存取与 JSON 序列化。
 - `Curves.java` 把 4 通道 5 点曲线插值成 256 级查找表，`CurveView.java` 是曲线编辑控件。
-- `Glass.java`、`GlassDrawable.java`、`AmbientBackdrop.java` 和 `Springs.java` 实现全局液态玻璃材质与弹簧动效。
+- `Glass.java`、`GlassLens.java`、`GlassDrawable.java`、`GlassTabBar.java`、`AmbientBackdrop.java` 和 `Springs.java` 实现分级液态玻璃材质、AGSL 折射与弹簧动效。
 - `EditorActivity.java`、`ControlPanel.java`、`StylePad.java`、`ScaleBar.java`、`PhotoCanvas.java` 和 `Ui.java` 实现界面与手势。
 - `PhotoSession.java` 调度单线程渲染并合并预览请求。`PhotoEngine.java` 使用 EGL 离屏渲染和有重叠的分块处理。`PhotoIO.java` 解码、处理方向并写入相册。
 - `qa/engine`、`qa/geometry`、`qa/release` 和 `qa/ui` 分别包含色彩、几何、发布包与真实界面的检查。界面检查需要专用测试模拟器，运行前请看对应目录的说明。

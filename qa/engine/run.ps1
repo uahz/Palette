@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidatePattern('^emulator-[0-9]+$')][string]$Serial = 'emulator-5586',
+    [ValidatePattern('^(emulator-[0-9]+|127\.0\.0\.1:16512)$')][string]$Serial = 'emulator-5586',
     [ValidateRange(1,8)][int[]]$Cases = (1..8),
     [string]$Sdk = $env:ANDROID_HOME,
     [string]$Jdk = $env:JAVA_HOME

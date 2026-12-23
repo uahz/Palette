@@ -16,7 +16,7 @@ import java.util.concurrent.Executors;
 final class PhotoSession {
     interface Listener {
         void loaded(Uri uri, Bitmap original, int[] auto);
-        void preview(Bitmap result);
+        void preview(Bitmap result, boolean finalPass);
         void thumbnails(Bitmap[] result);
         void saved(Uri location, int width, int height, boolean png);
         void error(String message, boolean blocking);
@@ -37,13 +37,15 @@ final class PhotoSession {
         final byte[] lut;
         final int filter, mix;
         final Bitmap bitmap;
-        Request(EditState s, Bitmap bitmap) {
+        final boolean finalPass;
+        Request(EditState s, Bitmap bitmap, boolean finalPass) {
             values = s.effective();
             hsl = s.effectiveHsl();
             lut = s.curveLut();
             filter = s.filter;
             mix = s.filterStrength;
             this.bitmap = bitmap;
+            this.finalPass = finalPass;
         }
     }
 
@@ -88,13 +90,14 @@ final class PhotoSession {
 
     void preview(EditState state, boolean interactive) {
         if (original == null || closed) return;
-        pending = new Request(state,interactive ? quick : original);
+        pending = new Request(state,interactive ? quick : original,!interactive);
         if (!rendering) runNext();
     }
 
     private void runNext() {
         if (closed || pending == null) return;
         Request job = pending;
+        boolean finalPass = job.finalPass;
         int ticket = generation;
         pending = null;
         rendering = true;
@@ -109,7 +112,7 @@ final class PhotoSession {
             ui.post(() -> {
                 rendering = false;
                 if (closed) return;
-                if (result != null && ticket == generation) listener.preview(result);
+                if (result != null && ticket == generation) listener.preview(result, finalPass);
                 runNext();
             });
         });

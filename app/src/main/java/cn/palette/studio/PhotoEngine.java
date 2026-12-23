@@ -31,7 +31,7 @@ public final class PhotoEngine implements AutoCloseable {
             .asFloatBuffer().put(new float[]{-1, -1, 1, -1, -1, 1, 1, 1});
     private ByteBuffer pixels;
     private int program, maxEdge, outputW, outputH, inputW, inputH;
-    private int tone, levels, color, details, look, texCoords, frame, finish, curveLoc;
+    private int tone, levels, color, details, radii, look, texCoords, frame, finish, curveLoc;
     private final int[] hslLoc = new int[8];
     private WeakReference<Bitmap> uploaded = new WeakReference<>(null);
     private int generation;
@@ -112,7 +112,14 @@ public final class PhotoEngine implements AutoCloseable {
             glUniform4fv(tone, 1, a, 0);
             glUniform4fv(levels, 1, a, 4);
             glUniform4fv(color, 1, a, 8);
-            glUniform4f(details, a[12], a[13], a[14], radius);
+            glUniform3f(details, a[12], a[13], a[14]);
+            // Nearest filtering has no defined tie-break between two texels. Resolve
+            // each distance before normalizing by the (different) texture widths.
+            if (src.hasAlpha()) {
+                glUniform3f(radii, Math.round(radius), Math.round(2f * radius), Math.round(5.5f * radius));
+            } else {
+                glUniform3f(radii, radius, 2f * radius, 5.5f * radius);
+            }
             int family = filter <= 0 ? 0 : filter <= 3 ? 1 : filter <= 6 ? 2 : filter - 4;
             int warmth = filter == 2 || filter == 5 ? 1 : filter == 3 || filter == 6 ? -1 : 0;
             glUniform3f(look, family, warmth, mix);
@@ -270,6 +277,7 @@ public final class PhotoEngine implements AutoCloseable {
         levels = glGetUniformLocation(program, "levels");
         color = glGetUniformLocation(program, "color");
         details = glGetUniformLocation(program, "details");
+        radii = glGetUniformLocation(program, "radii");
         look = glGetUniformLocation(program, "look");
         texCoords = glGetUniformLocation(program, "texCoords");
         frame = glGetUniformLocation(program, "frame");
@@ -345,7 +353,8 @@ public final class PhotoEngine implements AutoCloseable {
             uniform vec4 tone;            // exposure, brilliance, highlights, shadows
             uniform vec4 levels;          // contrast, brightness, black point, saturation
             uniform vec4 color;           // vibrance, warmth, tint, sharpness
-            uniform vec4 details;         // definition, noise reduction, vignette, sample radius
+            uniform vec3 details;         // definition, noise reduction, vignette
+            uniform vec3 radii;           // pixel distances for fine and wide detail samples
             uniform vec3 look;            // filter family, warmth, strength
             uniform vec4 finish;          // grain, curve enabled, dehaze, HSL enabled
             uniform lowp sampler2D curveLut;
@@ -376,7 +385,7 @@ public final class PhotoEngine implements AutoCloseable {
             }
 
             vec3 textureDetail(vec3 c, vec2 uv) {
-                vec2 stepSize = texCoords.xy * details.w;
+                vec2 stepSize = texCoords.xy * radii.x;
                 if (details.y > .0) {
                     vec2 x = vec2(stepSize.x, .0), y = vec2(.0, stepSize.y);
                     vec4 sum = vec4(c, 1.)
@@ -393,8 +402,8 @@ public final class PhotoEngine implements AutoCloseable {
                     delta += 1.45 * color.w * clamp(edge, -.125, .125);
                 }
                 if (details.x > .0) {
-                    float local = .5 * (surround(uv, stepSize * vec2(5.5, 2.))
-                                      + surround(uv, stepSize * vec2(2., 5.5)));
+                    float local = .5 * (surround(uv, texCoords.xy * radii.zy)
+                                      + surround(uv, texCoords.xy * radii.yz));
                     float midtones = value * (1. - value);
                     delta += details.x * 3.4 * midtones * clamp(value - local, -.2, .2);
                 }
